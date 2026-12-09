@@ -55,9 +55,13 @@ public sealed record CommandNodeData(
 /// <param name="ParserId">The wire registry id of the parser (per-version; resolved via the registry).</param>
 /// <param name="ParserName">The resolved parser identifier (e.g. <c>brigadier:string</c>); never null for a decoded node.</param>
 /// <param name="Properties">The typed parser properties for the resolved parser.</param>
-/// <param name="SuggestionProvider">The suggestion-provider id when the custom-suggestions flag is set; null otherwise.</param>
+/// <param name="SuggestionProvider">The suggestion-provider id when the custom-suggestions flag is set; null otherwise. Until 26.3 this is the wire string itself; at 26.4 it resolves the suggestion-type registry id (<c>minecraft:ask_server</c>, <c>minecraft:literal</c>, ...).</param>
 public sealed record CommandArgumentData(
     int ParserId,
     string? ParserName,
     ArgumentParserProperties? Properties,
-    Identifier? SuggestionProvider);
+    Identifier? SuggestionProvider)
+{
+    /// <summary>The literal values of a 26.4 <c>minecraft:literal</c> suggestion provider (the only suggestion type whose registry entry carries a payload); null for every other suggestion type and every pre-26.4 era.</summary>
+    public ImmutableList<string>? SuggestionLiterals { get; init; }
+}

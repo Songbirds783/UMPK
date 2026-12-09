@@ -178,6 +178,52 @@ public class CommandTreeLiveFrameTests
         Assert.Equal(118, packet.Tree.Nodes.Count(n => n.HasCustomSuggestions));
     }
 
+    [Fact]
+    public void CreativeTree_778_DecodesFrameExactly_AndReEncodesByteIdentical()
+    {
+        // The 26.4 creative-mode tree from a live Fabric 778 server: the frame that originally reported
+        // "Unknown command node type 3" because vec2/vec3 carried their center-correct byte and the loot
+        // validators carried a context-key-set id, both unknown to the first 26.4 cut.
+        byte[] frame = LoadFrame(778, "creative");
+        Assert.Equal(33288, frame.Length);
+
+        BoundPacketCodec bound = BoundCodec.At(778, PacketFlow.Clientbound, Commands);
+        var packet = (ClientboundCommandsPacket)bound.DecodeFrame(frame);
+
+        Assert.Equal(2467, packet.Tree.Nodes.Length);
+        Assert.Equal(0, packet.Tree.RootIndex);
+        Assert.Equal(frame, bound.Encode(packet));
+    }
+
+    [Fact]
+    public void CreativeTree_778_ParsesTheNodesTheFirstCutDerailedOn()
+    {
+        BoundPacketCodec bound = BoundCodec.At(778, PacketFlow.Clientbound, Commands);
+        var packet = (ClientboundCommandsPacket)bound.DecodeFrame(LoadFrame(778, "creative"));
+
+        // /execute if|unless ... centered on <center> (vec2): the center-correct byte the first 26.4 cut
+        // never read, desynchronizing everything past it.
+        CommandNodeData center = packet.Tree.Nodes.First(n => n.Name == "center" && n.Argument is not null);
+        Assert.Equal("minecraft:vec2", center.Argument!.ParserName);
+        var vec = Assert.IsType<CenterCorrectArgumentProperties>(center.Argument.Properties);
+
+        // The /loot ... loot <loot_table> argument: a 26.4 loot validator whose context-key-set id the
+        // first cut swallowed as the next node's flags byte.
+        CommandNodeData loot = packet.Tree.Nodes.First(n => n.Name == "loot_table" && n.Argument is not null);
+        Assert.Equal("minecraft:loot_table", loot.Argument!.ParserName);
+        var lootProps = Assert.IsType<ContextKeySetArgumentProperties>(loot.Argument.Properties);
+        Assert.Equal(11, lootProps.ContextKeySetId);
+
+        // vec2 and vec3 nodes across the tree always carry the center-correct payload.
+        Assert.All(
+            packet.Tree.Nodes.Where(n => n.Argument?.ParserName is "minecraft:vec2" or "minecraft:vec3"),
+            node => Assert.IsType<CenterCorrectArgumentProperties>(node.Argument!.Properties));
+        // The loot validators always carry the context-key-set payload.
+        Assert.All(
+            packet.Tree.Nodes.Where(n => n.Argument?.ParserName is "minecraft:loot_table" or "minecraft:loot_modifier" or "minecraft:loot_predicate"),
+            node => Assert.IsType<ContextKeySetArgumentProperties>(node.Argument!.Properties));
+    }
+
     /// <summary>Cross-era rejection: an operator frame decoded through a NEIGHBOURING era's codec must not be accepted. Each pair below straddles a parser-id table change, making the wrong table observable.</summary>
     [Theory]
     [InlineData(760, 770)]
@@ -215,6 +261,7 @@ public class CommandTreeLiveFrameTests
     [InlineData(774)]
     [InlineData(775)]
     [InlineData(776)]
+    [InlineData(778)]
     public void BoundArgumentTable_MatchesCommittedDataset(int protocol)
     {
         IReadOnlyList<string> expected = DatasetArgumentTypes(protocol);
@@ -241,6 +288,7 @@ public class CommandTreeLiveFrameTests
         766 or 767 or 768 or 769 => ArgumentTypeRegistry.V766,
         770 => ArgumentTypeRegistry.V1_21_5,
         776 => ArgumentTypeRegistry.V26_2,
+        778 => ArgumentTypeRegistry.V26_4,
         _ => ArgumentTypeRegistry.V1_21_6,
     };
 

@@ -3,8 +3,8 @@ using Umpk.Protocol.Java.Packets;
 
 namespace Umpk.Protocol.Java.Codecs;
 
-/// <summary>The declare-commands (<c>minecraft:commands</c>) codec, one era member per wire era. The wire shape is byte-identical across 770 and 776 (the 26.2 packet only adds a <c>FLAG_RESTRICTED</c> flag bit, preserved verbatim in <see cref="CommandNodeData.Flags"/>); the only version difference is which <see cref="ArgumentTypeRegistry"/> resolves parser ids to names and their property payloads. Each era member closes over its registry, so no version comparison happens on the hot path.</summary>
-/// <remarks>Each node has a flags byte, a VarInt children array, an optional redirect VarInt, and a literal or argument stub; the list ends with the root index. The 26.2 read shape is unchanged.</remarks>
+/// <summary>The declare-commands (<c>minecraft:commands</c>) codec, one era member per wire era. Through 776 the wire shape is byte-identical (26.2 only adds a <c>FLAG_RESTRICTED</c> flag bit, preserved verbatim in <see cref="CommandNodeData.Flags"/>); the only version difference is which <see cref="ArgumentTypeRegistry"/> resolves parser ids to names and their property payloads. 26.3 adds a re-sorted registry; 26.4 additionally renames/splits parsers, changes several payloads, and re-serializes the suggestion provider as a registry id. Each era member closes over its registry, so no version comparison happens on the hot path.</summary>
+/// <remarks>Each node has a flags byte, a VarInt children array, an optional redirect VarInt, and a literal or argument stub; the list ends with the root index. The 26.2 read shape is unchanged; 26.4 only changes what the argument stub contains.</remarks>
 public static partial class CommandTreeCodecs
 {
     private const byte MaskType = 0x03;
@@ -12,6 +12,16 @@ public static partial class CommandTreeCodecs
     private const byte FlagRedirect = 0x08;
 
     private const byte FlagCustomSuggestions = 0x10;
+
+    /// <summary>The 26.4 <c>minecraft:command_suggestion_type</c> registry: bootstrap registration order = wire id. Only <c>literal</c> carries a payload (a string list); the rest are singletons.</summary>
+    private static readonly string[] SuggestionTypeNames =
+    [
+        "ask_server",
+        "available_sounds",
+        "summonable_entities",
+        "post_effects",
+        "literal",
+    ];
 
     /// <summary>The 1.21.5 (protocol 770) declare-commands codec.</summary>
     public static PacketCodec<ClientboundCommandsPacket> V1_21_5 { get; } = Build(ArgumentTypeRegistry.V1_21_5);
@@ -22,14 +32,24 @@ public static partial class CommandTreeCodecs
     /// <summary>The 26.3 (protocol 777) declare-commands codec.</summary>
     public static PacketCodec<ClientboundCommandsPacket> V26_3 { get; } = Build(ArgumentTypeRegistry.V26_3);
 
-    // Internal (not private) so the per-version era members can bind their own argument-type tables. timeHasMin is the second per-era axis: minecraft:time gained its int min at protocol 762, so the 759-761 members must read and write an EMPTY payload for it (see ArgumentTypeRegistry.ReadProperties).
-    internal static PacketCodec<ClientboundCommandsPacket> Build(ArgumentTypeRegistry registry, bool timeHasMin = true) =>
-        PacketCodec<ClientboundCommandsPacket>.Of(
-            (ref PacketWriter w, ClientboundCommandsPacket p, PacketCodecContext _) => Encode(ref w, p.Tree, registry, timeHasMin),
-            (ref PacketReader r, PacketCodecContext _) => new ClientboundCommandsPacket(Decode(ref r, registry, timeHasMin)),
-            WireShape.Of("varint*node,varint", $"{registry.ShapeToken},timemin={(timeHasMin ? 1 : 0)}"));
+    /// <summary>The 26.4 (protocol 778) declare-commands codec: new argument table, 26.4 property payloads, and suggestion providers serialized as <c>minecraft:command_suggestion_type</c> registry ids instead of strings. The packet also moved to the common protocol (a configuration-phase twin binds the same wire form; see <see cref="BuildConfig"/>).</summary>
+    public static PacketCodec<ClientboundCommandsPacket> V26_4 { get; } = Build(ArgumentTypeRegistry.V26_4, suggestionsById: true);
 
-    private static CommandTreeData Decode(ref PacketReader r, ArgumentTypeRegistry registry, bool timeHasMin)
+    // Internal (not private) so the per-version era members can bind their own argument-type tables. timeHasMin is the second per-era axis: minecraft:time gained its int min at protocol 762, so the 759-761 members must read and write an EMPTY payload for it (see ArgumentTypeRegistry.ReadProperties). suggestionsById is the third axis: 26.4 re-serializes the custom-suggestions field as a registry id (+ payload) instead of a resource-location string.
+    internal static PacketCodec<ClientboundCommandsPacket> Build(ArgumentTypeRegistry registry, bool timeHasMin = true, bool suggestionsById = false) =>
+        PacketCodec<ClientboundCommandsPacket>.Of(
+            (ref PacketWriter w, ClientboundCommandsPacket p, PacketCodecContext _) => Encode(ref w, p.Tree, registry, timeHasMin, suggestionsById),
+            (ref PacketReader r, PacketCodecContext _) => new ClientboundCommandsPacket(Decode(ref r, registry, timeHasMin, suggestionsById)),
+            WireShape.Of("varint*node,varint", $"{registry.ShapeToken},timemin={(timeHasMin ? 1 : 0)},sugg={(suggestionsById ? "id" : "str")}"));
+
+    /// <summary>The 26.4 configuration-phase declare-commands codec: the same wire form as <see cref="V26_4"/> bound to the config packet type (the packet moved to the common protocol, so a 778 server may also send the command tree before login-acknowledgement).</summary>
+    internal static PacketCodec<ClientboundConfigCommandsPacket> BuildConfig() =>
+        PacketCodec<ClientboundConfigCommandsPacket>.Of(
+            (ref PacketWriter w, ClientboundConfigCommandsPacket p, PacketCodecContext _) => Encode(ref w, p.Tree, ArgumentTypeRegistry.V26_4, timeHasMin: true, suggestionsById: true),
+            (ref PacketReader r, PacketCodecContext _) => new ClientboundConfigCommandsPacket(Decode(ref r, ArgumentTypeRegistry.V26_4, timeHasMin: true, suggestionsById: true)),
+            WireShape.Of("varint*node,varint", $"{ArgumentTypeRegistry.V26_4.ShapeToken},timemin=1,sugg=id"));
+
+    private static CommandTreeData Decode(ref PacketReader r, ArgumentTypeRegistry registry, bool timeHasMin, bool suggestionsById)
     {
         int count = r.ReadVarInt();
         if (count < 0 || count > r.Remaining + 1)
@@ -38,7 +58,7 @@ public static partial class CommandTreeCodecs
 
         var nodes = ImmutableArray.CreateBuilder<CommandNodeData>(count);
         for (int i = 0; i < count; i++)
-            nodes.Add(ReadNode(ref r, registry, timeHasMin));
+            nodes.Add(ReadNode(ref r, registry, timeHasMin, suggestionsById));
 
         int rootIndex = r.ReadVarInt();
         if (rootIndex < 0 || rootIndex >= count)
@@ -47,7 +67,7 @@ public static partial class CommandTreeCodecs
         return new CommandTreeData(nodes.MoveToImmutable(), rootIndex);
     }
 
-    private static CommandNodeData ReadNode(ref PacketReader r, ArgumentTypeRegistry registry, bool timeHasMin)
+    private static CommandNodeData ReadNode(ref PacketReader r, ArgumentTypeRegistry registry, bool timeHasMin, bool suggestionsById)
     {
         byte flags = r.ReadByte();
         int[] children = r.ReadList(static (ref PacketReader sr) => sr.ReadVarInt());
@@ -64,7 +84,7 @@ public static partial class CommandTreeCodecs
                 break;
             case CommandNodeKind.Argument:
                 name = r.ReadString();
-                argument = ReadArgument(ref r, flags, registry, timeHasMin);
+                argument = ReadArgument(ref r, flags, registry, timeHasMin, suggestionsById);
                 break;
             case CommandNodeKind.Root:
                 break;
@@ -75,7 +95,7 @@ public static partial class CommandTreeCodecs
         return new CommandNodeData(kind, flags, [.. children], redirect, name, argument);
     }
 
-    private static CommandArgumentData ReadArgument(ref PacketReader r, byte flags, ArgumentTypeRegistry registry, bool timeHasMin)
+    private static CommandArgumentData ReadArgument(ref PacketReader r, byte flags, ArgumentTypeRegistry registry, bool timeHasMin, bool suggestionsById)
     {
         int parserId = r.ReadVarInt();
         string? parserName = registry.NameFromId(parserId);
@@ -89,7 +109,16 @@ public static partial class CommandTreeCodecs
                 "cannot decode its property payload without desynchronizing the node list.");
         }
 
-        ArgumentParserProperties? properties = ArgumentTypeRegistry.ReadProperties(ref r, parserName, timeHasMin);
+        ArgumentParserProperties? properties = ArgumentTypeRegistry.ReadProperties(ref r, parserName, timeHasMin, registry.PropertyEra);
+        CommandArgumentData argument = suggestionsById
+            ? ReadArgumentWithRegistrySuggestions(ref r, flags, parserId, parserName, properties)
+            : ReadArgumentWithStringSuggestions(ref r, flags, parserId, parserName, properties);
+        return argument;
+    }
+
+    private static CommandArgumentData ReadArgumentWithStringSuggestions(
+        ref PacketReader r, byte flags, int parserId, string? parserName, ArgumentParserProperties? properties)
+    {
         Identifier? suggestion = (flags & FlagCustomSuggestions) != 0
             ? Identifier.Parse(r.ReadString())
             : null;
@@ -97,16 +126,42 @@ public static partial class CommandTreeCodecs
         return new CommandArgumentData(parserId, parserName, properties, suggestion);
     }
 
-    private static void Encode(ref PacketWriter w, CommandTreeData tree, ArgumentTypeRegistry registry, bool timeHasMin)
+    private static CommandArgumentData ReadArgumentWithRegistrySuggestions(
+        ref PacketReader r, byte flags, int parserId, string? parserName, ArgumentParserProperties? properties)
+    {
+        if ((flags & FlagCustomSuggestions) == 0)
+            return new CommandArgumentData(parserId, parserName, properties, null);
+
+        int suggestionId = r.ReadVarInt();
+        if (suggestionId < 0 || suggestionId >= SuggestionTypeNames.Length)
+            throw new ProtocolViolationException(
+                $"Declare-commands references unknown suggestion type id {suggestionId} (registry has {SuggestionTypeNames.Length} entries); " +
+                "its payload length is unknowable without the type.");
+
+        string suggestionName = SuggestionTypeNames[suggestionId];
+        var suggestion = Identifier.Minecraft(suggestionName);
+
+        // Only minecraft:literal carries a payload: a VarInt-prefixed list of UTF-8 strings. Every other entry is a singleton.
+        ImmutableList<string>? literals = suggestionName == "literal"
+            ? [.. r.ReadList(static (ref PacketReader sr) => sr.ReadString())]
+            : null;
+
+        return new CommandArgumentData(parserId, parserName, properties, suggestion)
+        {
+            SuggestionLiterals = literals,
+        };
+    }
+
+    private static void Encode(ref PacketWriter w, CommandTreeData tree, ArgumentTypeRegistry registry, bool timeHasMin, bool suggestionsById)
     {
         w.WriteVarInt(tree.Nodes.Length);
         foreach (CommandNodeData node in tree.Nodes)
-            WriteNode(ref w, node, registry, timeHasMin);
+            WriteNode(ref w, node, registry, timeHasMin, suggestionsById);
 
         w.WriteVarInt(tree.RootIndex);
     }
 
-    private static void WriteNode(ref PacketWriter w, CommandNodeData node, ArgumentTypeRegistry registry, bool timeHasMin)
+    private static void WriteNode(ref PacketWriter w, CommandNodeData node, ArgumentTypeRegistry registry, bool timeHasMin, bool suggestionsById)
     {
         w.WriteByte(node.Flags);
         w.WriteList(node.Children, static (ref PacketWriter sw, int child) => sw.WriteVarInt(child));
@@ -120,7 +175,7 @@ public static partial class CommandTreeCodecs
                 break;
             case CommandNodeKind.Argument:
                 w.WriteString(node.Name ?? string.Empty);
-                WriteArgument(ref w, node, registry, timeHasMin);
+                WriteArgument(ref w, node, registry, timeHasMin, suggestionsById);
                 break;
             case CommandNodeKind.Root:
                 break;
@@ -129,7 +184,7 @@ public static partial class CommandTreeCodecs
         }
     }
 
-    private static void WriteArgument(ref PacketWriter w, CommandNodeData node, ArgumentTypeRegistry registry, bool timeHasMin)
+    private static void WriteArgument(ref PacketWriter w, CommandNodeData node, ArgumentTypeRegistry registry, bool timeHasMin, bool suggestionsById)
     {
         CommandArgumentData argument = node.Argument
             ?? throw new ProtocolViolationException("Argument command node has no argument payload.");
@@ -149,17 +204,44 @@ public static partial class CommandTreeCodecs
 
         w.WriteVarInt(parserId);
         ArgumentTypeRegistry.WriteProperties(ref w, argument.ParserName,
-            argument.Properties ?? ArgumentParserProperties.Empty, timeHasMin);
+            argument.Properties ?? ArgumentParserProperties.Empty, timeHasMin, registry.PropertyEra);
 
-        if (node.HasCustomSuggestions && argument.SuggestionProvider is { } suggestion)
+        if (!node.HasCustomSuggestions || argument.SuggestionProvider is not { } suggestion)
+            return;
+
+        if (!suggestionsById)
+        {
             w.WriteString(suggestion.ToString());
+            return;
+        }
 
+        int suggestionId = Array.FindIndex(SuggestionTypeNames, s => suggestion.IsMinecraft && suggestion.Path == s);
+        if (suggestionId < 0)
+            throw new ProtocolViolationException(
+                $"Suggestion provider '{suggestion}' is not in the 26.4 minecraft:command_suggestion_type registry; " +
+                "its payload cannot be re-encoded.");
+
+        w.WriteVarInt(suggestionId);
+        if (SuggestionTypeNames[suggestionId] == "literal")
+        {
+            // Only minecraft:literal carries a payload; anything else means a hand-built mismatch (the decoder never produces one).
+            if (argument.SuggestionLiterals is null)
+                throw new ProtocolViolationException(
+                    "Suggestion provider minecraft:literal carries a value list at 26.4; writing none would desynchronize the node list.");
+
+            w.WriteList(argument.SuggestionLiterals, static (ref PacketWriter sw, string value) => sw.WriteString(value));
+        }
+        else if (argument.SuggestionLiterals is not null)
+        {
+            throw new ProtocolViolationException(
+                $"Suggestion provider '{suggestion}' has no payload at 26.4, but literal values were supplied.");
+        }
     }
 
     /// <summary>Adds this packet's timelines to the binding table.</summary>
     internal static void DeclareCommands(PacketBindings bindings)
     {
-        // The wire node layout is identical everywhere Brigadier exists (1.13+); what changes per era is how an argument node names its parser and how long that parser's property payload is. 1.13-1.18.2 identify parsers by resource-location string, so one string-keyed codec covers that whole span with timeHasMin:false. Numeric ids arrive at 1.19, and from there every step below has a distinct minecraft:command_argument_type registry: 759/760, 761, 762-764, 765, 766-769, 770, 771-775, 776. A step that spans two different registries is not a rounding error: ids resolve to parsers with different payload lengths, and one such node desynchronizes every node after it. minecraft:time additionally gains its int min at 762, which the 759/761 codecs encode as a second era axis.
+        // The wire node layout is identical everywhere Brigadier exists (1.13+); what changes per era is how an argument node names its parser and how long that parser's property payload is. 1.13-1.18.2 identify parsers by resource-location string, so one string-keyed codec covers that whole span with timeHasMin:false. Numeric ids arrive at 1.19, and from there every step below has a distinct minecraft:command_argument_type registry: 759/760, 761, 762-764, 765, 766-769, 770, 771-775, 776, 777. A step that spans two different registries is not a rounding error: ids resolve to parsers with different payload lengths, and one such node desynchronizes every node after it. minecraft:time additionally gains its int min at 762, which the 759/761 codecs encode as a second era axis. At 778 the registry is re-sorted and renamed (brigadier:* becomes minecraft:*, brigadier:string splits into word/quoted_string/greedy_string), several payloads change shape, and the suggestion provider becomes a registry id — the third era axis. The packet also moved to the common protocol: the same wire form is reachable in the configuration phase through ConfigurationCodecs.DeclareCommandsConfiguration.
         bindings.Packet(CommandsPackets.Clientbound.Commands)
             .From(JavaProtocols.V1_13, CommandTreeCodecs.V1_13)
             .From(JavaProtocols.V1_19, CommandTreeCodecs.V1_19)
@@ -170,7 +252,8 @@ public static partial class CommandTreeCodecs
             .From(JavaProtocols.V1_21_5, CommandTreeCodecs.V1_21_5)
             .From(JavaProtocols.V1_21_6, CommandTreeCodecs.V1_21_6)
             .From(JavaProtocols.V26_2, CommandTreeCodecs.V26_2)
-            .From(JavaProtocols.V26_3, CommandTreeCodecs.V26_3);
+            .From(JavaProtocols.V26_3, CommandTreeCodecs.V26_3)
+            .From(JavaProtocols.V26_4, CommandTreeCodecs.V26_4);
     }
 
     /// <summary>The protocol-759/760 (1.19, 1.19.1, 1.19.2) declare-commands codec. <c>minecraft:time</c> is a payload-free singleton here.</summary>
@@ -234,7 +317,7 @@ public static partial class CommandTreeCodecs
                 name = r.ReadString();
                 string parserName = r.ReadString();
                 // Pre-1.19 (string-keyed) era: minecraft:time has no min field yet (added 1.19.4), so it carries an empty payload here.
-                ArgumentParserProperties? properties = ArgumentTypeRegistry.ReadProperties(ref r, parserName, timeHasMin: false);
+                ArgumentParserProperties? properties = ArgumentTypeRegistry.ReadProperties(ref r, parserName, timeHasMin: false, ArgumentPropertyEra.Legacy);
                 Identifier? suggestion = (flags & FlagCustomSuggestions) != 0
                     ? Identifier.Parse(r.ReadString())
                     : null;
@@ -280,7 +363,7 @@ public static partial class CommandTreeCodecs
 
                 w.WriteString(argument.ParserName);
                 ArgumentTypeRegistry.WriteProperties(ref w, argument.ParserName,
-                    argument.Properties ?? ArgumentParserProperties.Empty, timeHasMin: false);
+                    argument.Properties ?? ArgumentParserProperties.Empty, timeHasMin: false, ArgumentPropertyEra.Legacy);
                 if (node.HasCustomSuggestions && argument.SuggestionProvider is { } suggestion)
                     w.WriteString(suggestion.ToString());
 

@@ -1,9 +1,20 @@
 using System.Collections.Immutable;
 using Umpk.Protocol.Java.Codecs;
+using Umpk.Text;
 
 namespace Umpk.Protocol.Java.Packets;
 
-/// <summary>The per-version argument-type table for decoding and encoding the property payloads of command argument nodes. It maps the wire parser id to its parser identifier (e.g. <c>brigadier:string</c>) and back, and it knows how to read/write each known parser's property payload. The id-to-name mapping is version-specific (26.2 inserts <c>team_color</c>/<c>hex_color</c> and shifts every later id); the property serialization is keyed by the stable parser name.</summary>
+/// <summary>Which property-payload era a registry decodes and encodes. The payload serialization is keyed by parser NAME, and 26.4 is the first protocol where a name's payload changes shape rather than a new name arriving: <c>minecraft:time</c> switches from a bare int min to full min-max bounds, and the 777-era singleton parsers <c>context_float_provider</c>/<c>context_int_provider</c>/<c>slot_source</c> gain a context-key-set registry id. Names alone therefore cannot pick the payload anymore.</summary>
+public enum ArgumentPropertyEra
+{
+    /// <summary>Everything before 26.4 (the string-keyed era through protocol 777).</summary>
+    Legacy,
+
+    /// <summary>26.4 (protocol 778): full bounds for <c>minecraft:time</c>, context-key-set ids for the validation parsers, and the new <c>minecraft:pattern</c> payload.</summary>
+    V26_4,
+}
+
+/// <summary>The per-version argument-type table for decoding and encoding the property payloads of command argument nodes. It maps the wire parser id to its parser identifier (e.g. <c>brigadier:string</c>) and back, and it knows how to read/write each known parser's property payload. The id-to-name mapping is version-specific (26.2 inserts <c>team_color</c>/<c>hex_color</c> and shifts every later id; 26.4 renames the <c>brigadier:*</c> numerics to <c>minecraft:*</c>, splits <c>brigadier:string</c> into <c>word</c>/<c>quoted_string</c>/<c>greedy_string</c>, and adds <c>minecraft:pattern</c>). The property serialization is keyed by the parser name plus a <see cref="ArgumentPropertyEra"/> axis, because 26.4 changes payloads under unchanged names.</summary>
 /// <remarks>Until generated argument-type data is available, the 770 and 776 tables are built from a curated ordered list. Unknown ids resolve to a null name and preserve their raw bytes.</remarks>
 public sealed partial class ArgumentTypeRegistry
 {
@@ -11,15 +22,19 @@ public sealed partial class ArgumentTypeRegistry
 
     private readonly ImmutableDictionary<string, int> _nameToId;
 
-    private ArgumentTypeRegistry(ImmutableArray<string> idToName, ImmutableDictionary<string, int> nameToId)
+    private ArgumentTypeRegistry(ImmutableArray<string> idToName, ImmutableDictionary<string, int> nameToId, ArgumentPropertyEra propertyEra)
     {
         _idToName = idToName;
         _nameToId = nameToId;
+        PropertyEra = propertyEra;
         ShapeToken = "argtypes/" + WireShapeDigest.Of(idToName.Select(static (n, i) => $"{i}:{n}"));
     }
 
     /// <summary>This era's contribution to the wire shape of the command-tree codec that reads through it: the digest of the parser id ordering, which is the version fact the table carries (26.2 inserts <c>team_color</c> and <c>hex_color</c> and shifts every later id).</summary>
     internal string ShapeToken { get; }
+
+    /// <summary>The property-payload era this registry reads and writes (see <see cref="ArgumentPropertyEra"/>).</summary>
+    public ArgumentPropertyEra PropertyEra { get; }
 
     /// <summary>The 1.21.5 (protocol 770) argument-type table.</summary>
     public static ArgumentTypeRegistry V1_21_5 { get; } = Build(ArgumentTypeTables.V770);
@@ -29,6 +44,9 @@ public sealed partial class ArgumentTypeRegistry
 
     /// <summary>The 26.3 (protocol 777) argument-type table: the 776 order plus <c>context_float_provider</c>, <c>context_int_provider</c>, <c>slot_source</c>, <c>feature</c> and <c>swing_animation</c> (all serialized with empty property payloads).</summary>
     public static ArgumentTypeRegistry V26_3 { get; } = Build(ArgumentTypeTables.V777);
+
+    /// <summary>The 26.4 (protocol 778) argument-type table: fully re-sorted (63 entries), the brigadier numerics renamed to <c>minecraft:*</c>, <c>brigadier:string</c> split into <c>word</c>/<c>quoted_string</c>/<c>greedy_string</c>, and <c>minecraft:pattern</c> added. Its payloads differ from every earlier era (see <see cref="ArgumentPropertyEra.V26_4"/>).</summary>
+    public static ArgumentTypeRegistry V26_4 { get; } = Build(ArgumentTypeTables.V778, ArgumentPropertyEra.V26_4);
 
     /// <summary>The number of parser entries in this table.</summary>
     public int Count => _idToName.Length;
@@ -58,17 +76,60 @@ public sealed partial class ArgumentTypeRegistry
             builder.Add(idToName[i], i);
         }
 
-        return new ArgumentTypeRegistry(idToName, builder.ToImmutable());
+        return new ArgumentTypeRegistry(idToName, builder.ToImmutable(), ArgumentPropertyEra.Legacy);
+    }
+
+    /// <summary>Builds a registry with an explicit property-payload era; only the 26.4 table is not <see cref="ArgumentPropertyEra.Legacy"/>.</summary>
+    internal static ArgumentTypeRegistry Build(IReadOnlyList<string> orderedNames, ArgumentPropertyEra propertyEra)
+    {
+        ArgumentTypeRegistry registry = Build(orderedNames);
+        return propertyEra == ArgumentPropertyEra.Legacy
+            ? registry
+            : new ArgumentTypeRegistry(registry._idToName, registry._nameToId, propertyEra);
     }
 
     /// <summary>Reads a parser's property payload from the reader given its resolved name. Returns the typed properties for a known parser. For an unknown name (<paramref name="parserName"/> null) the caller must preserve raw bytes instead; this method never advances the reader in that case.</summary>
     /// <param name="reader">The packet reader positioned at the parser's property payload.</param>
     /// <param name="parserName">The string parser id (e.g. <c>minecraft:time</c>), or null for none.</param>
-    /// <param name="timeHasMin">Whether the <c>minecraft:time</c> argument carries its 32-bit <c>min</c> property. That field was added at 1.19.4 (protocol 762); earlier versions carry no property bytes for <c>time</c>. Before 762 (1.14 - 1.19.3, the versions where the argument exists) the payload is empty. Reading the int unconditionally there consumes 4 spurious bytes and desynchronizes the node list (surfacing downstream as an impossible "node type 3"). The string-keyed and 759-761 codecs pass <see langword="false"/>; the 762-and-later callers default to <see langword="true"/>.</param>
-    public static ArgumentParserProperties? ReadProperties(ref PacketReader reader, string? parserName, bool timeHasMin = true)
+    /// <param name="timeHasMin">Whether the <c>minecraft:time</c> argument carries its 32-bit <c>min</c> property (legacy eras only; 26.4 always reads full bounds). That field was added at 1.19.4 (protocol 762); earlier versions carry no property bytes for <c>time</c>. Reading the int unconditionally there consumes 4 spurious bytes and desynchronizes the node list (surfacing downstream as an impossible "node type 3"). The string-keyed and 759-761 codecs pass <see langword="false"/>; the 762-and-later callers default to <see langword="true"/>.</param>
+    /// <param name="era">The property-payload era; the string-keyed codecs have no registry and pass nothing (legacy). Registry-backed callers pass <see cref="PropertyEra"/>.</param>
+    public static ArgumentParserProperties? ReadProperties(
+        ref PacketReader reader, string? parserName, bool timeHasMin = true, ArgumentPropertyEra era = ArgumentPropertyEra.Legacy)
     {
         if (parserName is null)
             return null;
+
+        if (era == ArgumentPropertyEra.V26_4)
+        {
+            return parserName switch
+            {
+                // The brigadier numerics keep their range payloads under the minecraft: names; minecraft:time now uses the same full-bounds form (MinMaxBounds INT codec).
+                "minecraft:integer" => ReadIntRange(ref reader),
+                "minecraft:long" => ReadLongRange(ref reader),
+                "minecraft:float" => ReadFloatRange(ref reader),
+                "minecraft:double" => ReadDoubleRange(ref reader),
+                "minecraft:time" => ReadIntRange(ref reader),
+                "minecraft:entity" => ReadEntity(ref reader),
+                "minecraft:score_holder" => ReadScoreHolder(ref reader),
+                "minecraft:resource"
+                    or "minecraft:resource_key"
+                    or "minecraft:resource_or_tag"
+                    or "minecraft:resource_or_tag_key"
+                    or "minecraft:resource_selector" => new RegistryArgumentProperties(Identifier.Parse(reader.ReadString())),
+                "minecraft:pattern" => ReadPattern(ref reader),
+                "minecraft:vec2"
+                    or "minecraft:vec3" => new CenterCorrectArgumentProperties(reader.ReadBool()),
+                // The 26.4 loot validators moved onto ValidatableResourceOrIdArgument: the same context-key-set registry id the 777-era singleton parsers carry.
+                "minecraft:loot_table"
+                    or "minecraft:loot_modifier"
+                    or "minecraft:loot_predicate" => new ContextKeySetArgumentProperties(reader.ReadVarInt()),
+                "minecraft:context_float_provider"
+                    or "minecraft:context_int_provider"
+                    or "minecraft:slot_source" => new ContextKeySetArgumentProperties(reader.ReadVarInt()),
+                // minecraft:bool and the string split (word/quoted_string/greedy_string) are singletons, as are all unlisted parsers.
+                _ => ArgumentParserProperties.Empty,
+            };
+        }
 
         return parserName switch
         {
@@ -90,13 +151,22 @@ public sealed partial class ArgumentTypeRegistry
         };
     }
 
+    // minecraft:pattern (26.4): a UTF-8 regex plus an optional error component (present-flag then modern-NBT component).
+    private static PatternArgumentProperties ReadPattern(ref PacketReader r)
+    {
+        string pattern = r.ReadString();
+        Component? errorMessage = r.ReadBool() ? UiCodecShared.ReadModernComponent(ref r) : null;
+        return new PatternArgumentProperties(pattern, errorMessage);
+    }
+
     /// <summary>Writes a parser's property payload, mirroring <see cref="ReadProperties"/>.</summary>
     /// <param name="writer">The packet writer positioned where the property payload belongs.</param>
     /// <param name="parserName">The string parser id (e.g. <c>minecraft:time</c>).</param>
     /// <param name="properties">The typed properties to serialize.</param>
     /// <param name="timeHasMin">The encode-side mirror of the <see cref="ReadProperties"/> parameter. A decoded tree from a pre-762 era carries <see cref="ArgumentParserProperties.Empty"/> for <c>minecraft:time</c>, so a round-trip needs no special case; this guard exists so a HAND-BUILT <see cref="TimeArgumentProperties"/> cannot silently emit four bytes an era's peer will not read.</param>
+    /// <param name="era">The property-payload era; the string-keyed codecs have no registry and pass nothing (legacy). Registry-backed callers pass <see cref="PropertyEra"/>.</param>
     public static void WriteProperties(
-        ref PacketWriter writer, string parserName, ArgumentParserProperties properties, bool timeHasMin = true)
+        ref PacketWriter writer, string parserName, ArgumentParserProperties properties, bool timeHasMin = true, ArgumentPropertyEra era = ArgumentPropertyEra.Legacy)
     {
         ArgumentNullException.ThrowIfNull(parserName);
         ArgumentNullException.ThrowIfNull(properties);
@@ -105,6 +175,30 @@ public sealed partial class ArgumentTypeRegistry
             throw new ProtocolViolationException(
                 $"Parser '{parserName}' carries a time minimum, but this protocol era's minecraft:time has no min field " +
                 "(it was added at protocol 762); writing it would desynchronize the node list.");
+
+        // The 26.4 minecraft:time payload is the full MinMaxBounds INT form, so a bare int-min payload (a hand-built TimeArgumentProperties) has no era it can encode into: the legacy form needs the OLD name, and the 778 form needs the bounds type. The reverse mismatch is guarded symmetrically.
+        if (era == ArgumentPropertyEra.V26_4 && parserName == "minecraft:time" && properties is TimeArgumentProperties)
+            throw new ProtocolViolationException(
+                "minecraft:time uses full min-max bounds at 26.4; a bare int-min TimeArgumentProperties payload would " +
+                "desynchronize the node list (it is one flags byte short).");
+
+        if (era == ArgumentPropertyEra.Legacy && parserName == "minecraft:time" && properties is IntegerArgumentProperties)
+            throw new ProtocolViolationException(
+                "minecraft:time carries a bare int min before 26.4; a min-max bounds payload would desynchronize the node list.");
+
+        // The 777-era singletons and the 26.4 loot validators all carry non-empty payloads at 26.4; an empty payload for one of them is always a desync.
+        if (era == ArgumentPropertyEra.V26_4 && properties is EmptyArgumentProperties &&
+            (parserName == "minecraft:context_float_provider" ||
+             parserName == "minecraft:context_int_provider" ||
+             parserName == "minecraft:slot_source" ||
+             parserName == "minecraft:loot_table" ||
+             parserName == "minecraft:loot_modifier" ||
+             parserName == "minecraft:loot_predicate" ||
+             parserName == "minecraft:pattern" ||
+             parserName == "minecraft:vec2" ||
+             parserName == "minecraft:vec3"))
+            throw new ProtocolViolationException(
+                $"Parser '{parserName}' carries a property payload at 26.4; an empty payload would desynchronize the node list.");
 
         switch (properties)
         {
@@ -136,6 +230,25 @@ public sealed partial class ArgumentTypeRegistry
                 break;
             case RegistryArgumentProperties r:
                 writer.WriteString(r.Registry.ToString());
+                break;
+            case PatternArgumentProperties p:
+                writer.WriteString(p.Pattern);
+                if (p.ErrorMessage is { } error)
+                {
+                    writer.WriteBool(true);
+                    UiCodecShared.WriteModernComponent(ref writer, error);
+                }
+                else
+                {
+                    writer.WriteBool(false);
+                }
+
+                break;
+            case ContextKeySetArgumentProperties c:
+                writer.WriteVarInt(c.ContextKeySetId);
+                break;
+            case CenterCorrectArgumentProperties cc:
+                writer.WriteBool(cc.CenterCorrect);
                 break;
             default:
                 throw new ProtocolViolationException(
