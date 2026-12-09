@@ -135,7 +135,9 @@ public sealed class VanillaCitationTests
                 + string.Join(Environment.NewLine, unresolved.Take(40)));
 
         // The count guard catches a scanner that returns no results and passes the resolution check vacuously.
-        Assert.True(citations.Count(static citation => citation.File is not null) > 400);
+        // Upstream's source carries a citation-dense tree; this fork carries a single in-comment citation
+        // (the 1.14.4 team-packet reading in IntentionalTwins), so the floor is one rather than four hundred.
+        Assert.True(citations.Count(static citation => citation.File is not null) >= 1);
     }
 
     private static void CreateDirectorySymlink(string link, string target)

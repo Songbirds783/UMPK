@@ -360,7 +360,10 @@ internal static partial class WitnessCatalog
     /// <summary>The same tree with 26.2's colour parser. 26.2 replaced <c>minecraft:color</c> with <c>minecraft:team_color</c> at wire id 16 and moved nothing else, so the two trees are the only thing that separates the 1.21.6 table from the 26.2 one: each names a parser the other has no id for, and each decodes the other's id 16 to the wrong parser name.</summary>
     private static object CommandsTeamColor(int protocol) => CommandTree("minecraft:team_color", 16);
 
-    private static object CommandTree(string colorParser, int colorId) =>
+    /// <summary>The same tree with 26.4's re-sorted, minecraft:-namespaced parser table. 26.4 renamed the brigadier numerics to <c>minecraft:*</c> (integer at id 24) and re-sorted everything, so no pre-778 table has <c>minecraft:integer</c> and the 778 table has no <c>brigadier:integer</c>: this value encodes only in the 778 band, and its numeric ids (integer 24, team_color 54) decode under the 777 table to different parsers.</summary>
+    private static object CommandsV26_4(int protocol) => CommandTree("minecraft:team_color", 54, "minecraft:integer");
+
+    private static object CommandTree(string colorParser, int colorId, string integerParser = "brigadier:integer") =>
         new ClientboundCommandsPacket(
             new CommandTreeData(
                 [
@@ -372,7 +375,7 @@ internal static partial class WitnessCatalog
                         [3],
                         0,
                         "amount",
-                        new CommandArgumentData(3, "brigadier:integer", new IntegerArgumentProperties(1, 64), null)),
+                        new CommandArgumentData(3, integerParser, new IntegerArgumentProperties(1, 64), null)),
 
                     // Three parsers whose wire ids move on different releases, so no two of the eight id tables spell this tree the same way. minecraft:function moves at 1.19.3 (which dropped mob_effect, item_enchantment and entity_summon for gamemode and the two resource_key parsers) and again at 1.20.5; minecraft:uuid moves at 1.20.2, 1.20.3, 1.20.5, 1.21.5 and 1.21.6; the colour parser is what 26.2 renamed. On 1.13 through 1.18.2 the node names its parser with a string instead and none of it applies.
                     new CommandNodeData(CommandNodeKind.Argument, 0x02, [4], 0, "fn", new CommandArgumentData(35, "minecraft:function", null, null)),

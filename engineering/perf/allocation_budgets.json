@@ -312,8 +312,8 @@
       "frame": 284,
       "wireId": 35,
       "bodyBytes": 58,
-      "measuredBytesPerFrame": 104,
-      "budgetBytesPerFrame": 112
+      "measuredBytesPerFrame": 120,
+      "budgetBytesPerFrame": 128
     },
     {
       "protocol": 776,

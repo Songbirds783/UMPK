@@ -59,6 +59,7 @@ public static class LiveMatrix
         ("26.1", 775),
         ("26.2", 776),
         ("26.3", 777),
+        ("26.4", 778),
     ];
 
     /// <summary>The point releases collapsed onto each tested representative (same protocol, wire-identical). This is documentation of what one leg implicitly covers, not an assertion input.</summary>

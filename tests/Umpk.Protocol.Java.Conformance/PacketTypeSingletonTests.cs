@@ -5,15 +5,16 @@ namespace Umpk.Protocol.Java.Conformance;
 
 /// <summary>A packet identity is one object for the life of the process. The outbound table is a reference-identity <see cref="Dictionary{TKey, TValue}"/> keyed on <see cref="PacketType"/> (<c>PhaseRegistry</c>), so a second instance carrying the same identity would be a key that never matches: the packet would encode fine in a test holding the first instance and then fail to resolve a wire id on a live send.</summary>
 /// <remarks>
-/// <para>The identity is <c>(phase, flow, identifier, payload type)</c>, not <c>(phase, flow, identifier)</c>. Seven identifiers are deliberately split across eras into two records apiece, so the identifier alone is not unique across the 49 descriptors; within any one descriptor only one of the pair is ever registered, and <c>PhaseRegistry</c> refuses a second entry at the same identity anyway.</para>
+/// <para>The identity is <c>(phase, flow, identifier, payload type)</c>, not <c>(phase, flow, identifier)</c>. Eight identifiers are deliberately split across eras into two records apiece, so the identifier alone is not unique across the 50 descriptors; within any one descriptor only one of the pair is ever registered, and <c>PhaseRegistry</c> refuses a second entry at the same identity anyway.</para>
 /// <para>Markers are excluded because they are per-registration by construction: <c>PacketRegistrar</c> builds a fresh <see cref="MarkerPacketType"/> for each unbound packet in each descriptor, and no caller can hold one to look up with.</para>
 /// </remarks>
 public sealed class PacketTypeSingletonTests
 {
-    /// <summary>The identifiers carried by two records apiece, spelled out so an eighth is a deliberate edit here rather than a silent widening of what "one identity" means.</summary>
+    /// <summary>The identifiers carried by two records apiece, spelled out so a ninth is a deliberate edit here rather than a silent widening of what "one identity" means.</summary>
     private static readonly string[] EraSplitIdentities =
     [
         "Configuration/Clientbound minecraft:registry_data => ClientboundConfigRegistryBlobPacket | ClientboundConfigRegistryDataPacket",
+        "Login/Serverbound minecraft:key => ServerboundKeyPacket | ServerboundXdhKeyPacket",
         "Play/Clientbound minecraft:set_score => ClientboundLegacySetScorePacket | ClientboundSetScorePacket",
         "Play/Serverbound minecraft:chat => ServerboundLegacyChatPacket | ServerboundSignedChatPacket",
         "Play/Serverbound minecraft:chat_command => ServerboundChatCommandPacket | ServerboundSignedChatCommandPacket",

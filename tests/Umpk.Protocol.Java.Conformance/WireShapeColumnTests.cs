@@ -35,6 +35,7 @@ public sealed class WireShapeColumnTests
     /// <summary>The complement, on the families whose token is derived from an era shape or an era table: the two eras really are separated by the column, so a binding that reaches one protocol back moves it. The pairs are written here as protocol numbers rather than read off the descriptors, so a dataset that lost an era cannot make this pass by agreeing with itself.</summary>
     [Theory]
     [InlineData("minecraft:level_chunk_with_light", PacketFlow.Clientbound, 770, 775)]  // 26.1 adds the per-section fluid count
+    [InlineData("minecraft:level_chunk_with_light", PacketFlow.Clientbound, 777, 778)]  // 26.4 expands the biome container from 4^3 to 16^3 cells
     [InlineData("minecraft:level_chunk_with_light", PacketFlow.Clientbound, 764, 768)]  // the long-array framing loses its cross-check
     [InlineData("minecraft:level_chunk_with_light", PacketFlow.Clientbound, 735, 755)]  // the section mask becomes a BitSet long array
     [InlineData("minecraft:container_set_slot", PacketFlow.Clientbound, 769, 770)]      // the component ordering and the dialect both move

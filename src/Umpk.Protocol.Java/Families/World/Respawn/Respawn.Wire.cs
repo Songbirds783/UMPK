@@ -11,7 +11,7 @@ namespace Umpk.Protocol.Java.Codecs;
 public static partial class WorldStateCodecs
 {
     //
-    // Ten era shapes. Respawn is the packet that tells a client it changed dimension or came back from the death screen, so a wrong shape here is session-fatal on the first death and on the first portal. The wire layouts are:
+    // Eleven era shapes. Respawn is the packet that tells a client it changed dimension or came back from the death screen, so a wrong shape here is session-fatal on the first death and on the first portal. The wire layouts are:
     //
     //  47-404   (1.8-1.13.2)   int dimension, difficulty byte, gamemode byte, level type.
     //  477-498  (1.14-1.14.4)  the difficulty byte is removed.
@@ -28,6 +28,7 @@ public static partial class WorldStateCodecs
     //                          key string.
     //  766-767  (1.20.5-1.21.1) the same with a VarInt registry-id dimension type.
     //  768-776  (1.21.2+)      the same plus a trailing sea-level VarInt.
+    //  778      (26.4)          the spawn-info block drops the seed long and the is-debug bool.
     //
     // CommonPlayerSpawnInfo does not exist below 764, so the modern codec cannot serve earlier bands.
 
@@ -60,6 +61,9 @@ public static partial class WorldStateCodecs
 
     /// <summary>768-776 (1.21.2+): the 766 shape plus the trailing sea-level VarInt.</summary>
     public static readonly PacketCodec<ClientboundRespawnPacket> RespawnV1_21_2 = MakeCommonSpawnInfoRespawn(CommonSpawnInfoWire.V1_21_2);
+
+    /// <summary>778 (26.4): the 1.21.2 spawn-info shape minus the seed long and the is-debug bool.</summary>
+    public static readonly PacketCodec<ClientboundRespawnPacket> RespawnV26_4 = MakeCommonSpawnInfoRespawn(CommonSpawnInfoWire.V26_4);
 
     /// <summary>The pre-1.16 shape: an int dimension id, the difficulty byte 1.8-1.13.2 carry, the hashed world seed 1.15 inserts, then the gamemode byte and the level-type string. No era carries both the difficulty byte and the seed.</summary>
     private static PacketCodec<ClientboundRespawnPacket> MakeLegacyRespawn(bool hasDifficulty, bool hasSeed) =>
@@ -230,6 +234,7 @@ public static partial class WorldStateCodecs
             .From(JavaProtocols.V1_20, WorldStateCodecs.RespawnV1_20)
             .From(JavaProtocols.V1_20_2, WorldStateCodecs.RespawnV1_20_2)
             .From(JavaProtocols.V1_20_5, WorldStateCodecs.RespawnV1_20_5)
-            .From(JavaProtocols.V1_21_2, WorldStateCodecs.RespawnV1_21_2);
+            .From(JavaProtocols.V1_21_2, WorldStateCodecs.RespawnV1_21_2)
+            .From(JavaProtocols.V26_4, WorldStateCodecs.RespawnV26_4);
     }
 }
