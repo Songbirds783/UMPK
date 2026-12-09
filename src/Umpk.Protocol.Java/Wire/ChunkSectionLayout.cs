@@ -13,40 +13,47 @@ internal enum ChunkLongArrayFraming
     PrefixedRaw,
 }
 
-/// <summary>How one era frames a chunk section on the wire. Grouping framing, fluid count, biome presence, and minimum width keeps every section invariant attached to its era.</summary>
+/// <summary>How one era frames a chunk section on the wire. Grouping framing, fluid count, biome presence and geometry, and minimum width keeps every section invariant attached to its era.</summary>
 /// <param name="Framing">How the packed long array is framed and validated.</param>
 /// <param name="HasFluidCount">775+ (26.1): the section carries a second short after <c>nonEmptyBlockCount</c>.</param>
 /// <param name="HasBiomeContainer">False on 477-756, where biomes are chunk-level.</param>
 /// <param name="MinSectionBytes">The smallest section the drain loop will attempt under this framing. A shorter remainder is a server-written pad the vanilla client ignores, and is kept verbatim.</param>
+/// <param name="BiomeCellCount">The biome paletted container's cell count. 4x4x4=64 from 1.18 to 26.3 (one biome per column quarter); 26.4 (778) expanded it to 16x16x16=4096, one biome per block (<c>Strategy.createForBiomes</c> moved from bitsPerAxis 2 to 4). A single-value biome container writes no longs under either geometry.</param>
+/// <param name="BiomeIndirectCeiling">The biome container's largest bits-per-entry that still carries a palette on the wire; above it the global palette writes none. 64-cell eras: 3 (bits 1-3 linear, 4+ global). 4096-cell (778+): 8 (1-4 linear, 5-8 hashmap, 9+ global), matching the block container.</param>
 internal readonly record struct ChunkSectionLayout(
     ChunkLongArrayFraming Framing,
     bool HasFluidCount,
     bool HasBiomeContainer,
-    int MinSectionBytes)
+    int MinSectionBytes,
+    int BiomeCellCount,
+    int BiomeIndirectCeiling)
 {
     /// <summary>477-756: the pre-1.18 block-only section, whose biomes are chunk-level. Only the 735-756 decode grid consults the guard, and 8 is the value it has always used.</summary>
     public static ChunkSectionLayout V1_14 { get; } =
-        new(ChunkLongArrayFraming.PrefixedRaw, HasFluidCount: false, HasBiomeContainer: false, MinSectionBytes: 8);
+        new(ChunkLongArrayFraming.PrefixedRaw, HasFluidCount: false, HasBiomeContainer: false, MinSectionBytes: 8, BiomeCellCount: 0, BiomeIndirectCeiling: 0);
 
     /// <summary>764-767: VarInt-prefixed arrays cross-checked against the storage-derived size.</summary>
     public static ChunkSectionLayout V1_20_2 { get; } =
-        new(ChunkLongArrayFraming.PrefixedChecked, HasFluidCount: false, HasBiomeContainer: true, MinSectionBytes: 8);
+        new(ChunkLongArrayFraming.PrefixedChecked, HasFluidCount: false, HasBiomeContainer: true, MinSectionBytes: 8, BiomeCellCount: 64, BiomeIndirectCeiling: 3);
 
     /// <summary>768/769: VarInt-prefixed arrays taken from the wire with no cross-check.</summary>
     public static ChunkSectionLayout V1_21_2 { get; } =
-        new(ChunkLongArrayFraming.PrefixedRaw, HasFluidCount: false, HasBiomeContainer: true, MinSectionBytes: 8);
+        new(ChunkLongArrayFraming.PrefixedRaw, HasFluidCount: false, HasBiomeContainer: true, MinSectionBytes: 8, BiomeCellCount: 64, BiomeIndirectCeiling: 3);
 
     /// <summary>770-774: fixed-size long arrays, no per-section fluid count.</summary>
     public static ChunkSectionLayout V1_21_5 { get; } =
-        new(ChunkLongArrayFraming.FixedSize, HasFluidCount: false, HasBiomeContainer: true, MinSectionBytes: 6);
+        new(ChunkLongArrayFraming.FixedSize, HasFluidCount: false, HasBiomeContainer: true, MinSectionBytes: 6, BiomeCellCount: 64, BiomeIndirectCeiling: 3);
 
-    /// <summary>775+ (26.1, and 26.2 reuses it): as 1.21.5 plus the per-section fluid count.</summary>
+    /// <summary>775-777 (26.1, and 26.2/26.3 reuse it): as 1.21.5 plus the per-section fluid count.</summary>
     public static ChunkSectionLayout V26_1 { get; } = V1_21_5 with { HasFluidCount = true };
+
+    /// <summary>778+ (26.4): as 26.1 but the biome container is per-block (16x16x16=4096 cells, indirect ceiling 8). <c>Strategy.createForBiomes</c> moved from bitsPerAxis 2 (64 cells) to 4.</summary>
+    public static ChunkSectionLayout V26_4 { get; } = V26_1 with { BiomeCellCount = 16 * 16 * 16, BiomeIndirectCeiling = 8 };
 
     /// <summary>True when the packed long array carries a VarInt length prefix.</summary>
     public bool IsPrefixed => Framing != ChunkLongArrayFraming.FixedSize;
 
     /// <inheritdoc />
     public override string ToString() =>
-        $"{Framing},fluid={(HasFluidCount ? 1 : 0)},biome={(HasBiomeContainer ? 1 : 0)},min={MinSectionBytes}";
+        $"{Framing},fluid={(HasFluidCount ? 1 : 0)},biome={(HasBiomeContainer ? 1 : 0)},biomeCells={BiomeCellCount},min={MinSectionBytes}";
 }

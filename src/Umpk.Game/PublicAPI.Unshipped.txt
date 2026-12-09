@@ -2090,6 +2090,7 @@ Umpk.Game.World.ChunkSection.SetBiomeId(int x, int y, int z, int biomeId) -> voi
 Umpk.Game.World.ChunkSection.SetBlockLight(Umpk.Game.World.NibbleArray? light) -> void
 Umpk.Game.World.ChunkSection.SetBlockStateId(int x, int y, int z, int stateId) -> void
 Umpk.Game.World.ChunkSection.SetIndirectBiomes(int[]! palette, int bitsPerEntry, long[]! packedData) -> void
+Umpk.Game.World.ChunkSection.SetIndirectBiomes(int[]! palette, int bitsPerEntry, long[]! packedData, int wireCellCount) -> void
 Umpk.Game.World.ChunkSection.SetSingleValueBiomes(int biomeId) -> void
 Umpk.Game.World.ChunkSection.SetSkyLight(Umpk.Game.World.NibbleArray? light) -> void
 Umpk.Game.World.ChunkSection.SkyLight.get -> Umpk.Game.World.NibbleArray?

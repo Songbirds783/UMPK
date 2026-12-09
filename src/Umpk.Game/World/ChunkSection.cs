@@ -140,6 +140,58 @@ public sealed class ChunkSection
 
     }
 
+    /// <summary>Installs decoded indirect biomes captured at the wire's own biome geometry. 26.4 (protocol 778) carries biomes per block (16^3 = 4096 cells, <c>Strategy.createForBiomes</c> at bitsPerAxis 4) instead of per 4^3 quarter-column; the gameplay store stays 4^3, so each game cell takes the MAJORITY biome id of its 4x4x4 block cube — the same resolution the pre-26.4 wire reported. <paramref name="wireCellCount"/> must be <see cref="BiomeCells"/> (64) or <see cref="BlockCells"/> (4096). Session-loop only.</summary>
+    public void SetIndirectBiomes(int[] palette, int bitsPerEntry, long[] packedData, int wireCellCount)
+    {
+        ArgumentNullException.ThrowIfNull(palette);
+        ArgumentNullException.ThrowIfNull(packedData);
+        if (wireCellCount == BiomeCells)
+        {
+            SetIndirectBiomes(palette, bitsPerEntry, packedData);
+            return;
+        }
+
+        if (wireCellCount != BlockCells)
+            throw new ArgumentOutOfRangeException(nameof(wireCellCount), wireCellCount,
+                $"Wire biome geometry must be {BiomeCells} (1.18-26.3) or {BlockCells} (26.4+) cells.");
+
+        // Decode at the wire geometry (palette widths up to 8 bits on 26.4), then fold each 4x4x4 block cube into its majority biome id. The temp container is never mutated, so the biome palette-width caps do not apply to it.
+        var wire = PalettedContainer.Indirect(BlockCells, BiomeDirectBits, BiomeMinIndirectBits, BiomeMaxIndirectBits, palette, bitsPerEntry, packedData);
+        var counts = new Dictionary<int, int>();
+        for (int gy = 0; gy < BiomeSize; gy++)
+        {
+            for (int gz = 0; gz < BiomeSize; gz++)
+            {
+                for (int gx = 0; gx < BiomeSize; gx++)
+                {
+                    counts.Clear();
+                    int bestId = 0;
+                    int bestCount = 0;
+                    for (int dy = 0; dy < BiomeSize; dy++)
+                    {
+                        for (int dz = 0; dz < BiomeSize; dz++)
+                        {
+                            for (int dx = 0; dx < BiomeSize; dx++)
+                            {
+                                int id = wire.Get(BlockIndex(gx * BiomeSize + dx, gy * BiomeSize + dy, gz * BiomeSize + dz));
+                                counts.TryGetValue(id, out int c);
+                                counts[id] = c + 1;
+                                if (c + 1 > bestCount)
+                                {
+                                    bestId = id;
+                                    bestCount = c + 1;
+                                }
+                            }
+                        }
+                    }
+
+                    _biomes.Set(BiomeIndex(gx, gy, gz), bestId);
+                }
+            }
+        }
+
+    }
+
     /// <summary>Copies this section's block and biome cells into an immutable snapshot (region capture).</summary>
     public SectionSnapshot Capture() => new(_blocks.Capture(), _biomes.Capture());
 

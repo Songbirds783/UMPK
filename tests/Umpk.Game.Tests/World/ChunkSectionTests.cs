@@ -125,6 +125,27 @@ public class ChunkSectionTests
     }
 
     [Fact]
+    public void Biomes_IndirectInstall264PerBlockWire_FoldsInto64CellGrid()
+    {
+        // 26.4 (protocol 778) live capture shape: section 3's biome container is bits=1 over 4096 cells (64 longs),
+        // palette [11, 30]. Every long is all index-1 cells (id 30) except the cube-(0,0,0) cells of longs 0/4/8/12,
+        // which are index-0 (id 11). In the YZX wire order a 4x4x4 cube occupies bits {0-3, 16-19, 32-35, 48-51} of the
+        // longs at stride 4 (mask 0x000F000F000F000F). The gameplay store stays 64 cells; each game cell folds to its
+        // cube's MAJORITY id: (0,0,0) -> 11, every other cube -> 30.
+        var section = ChunkSection.Filled(0);
+        var data = new long[64];
+        Array.Fill(data, unchecked((long)0xFFFF_FFFF_FFFF_FFFFUL));
+        foreach (int y in stackalloc int[] { 0, 1, 2, 3 })
+            data[y * 4] &= unchecked((long)~0x000F_000F_000F_000FUL);
+
+        section.SetIndirectBiomes([11, 30], 1, data, ChunkSection.BlockCells);
+
+        Assert.Equal(11, section.GetBiomeId(0, 0, 0));
+        Assert.Equal(30, section.GetBiomeId(1, 0, 0));
+        Assert.Equal(30, section.GetBiomeId(3, 3, 3));
+    }
+
+    [Fact]
     public void Light_RoundTrips_AndDefaultsDark()
     {
         var section = ChunkSection.Filled(0);
