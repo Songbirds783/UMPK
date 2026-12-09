@@ -40,7 +40,8 @@ internal static partial class RecipeCodecs
             // only a field assertion separates them, never a round trip.
             .From(JavaProtocols.V26_1, RecipeCodecs.RecipeBookAdd(RecipeBookWire.V26_1(Table775)))
             .From(JavaProtocols.V26_2, RecipeCodecs.RecipeBookAdd(RecipeBookWire.V26_1(Table776)))
-            .From(JavaProtocols.V26_3, RecipeCodecs.RecipeBookAdd(RecipeBookWire.V26_3(Table777)));
+            .From(JavaProtocols.V26_3, RecipeCodecs.RecipeBookAdd(RecipeBookWire.V26_3(Table777)))
+            .From(JavaProtocols.V26_4, RecipeCodecs.RecipeBookAdd(RecipeBookWire.V26_3(Table778)));
     }
 }
 
@@ -67,7 +68,7 @@ internal readonly record struct RecipeBookWire(RecipeDisplayCodecs.SlotDisplayTa
     internal static RecipeBookWire V26_1(ItemComponentTable table) =>
         new(RecipeDisplayCodecs.SlotsV26_1, StackWire.Templates(table));
 
-    /// <summary>777 (26.3): the holder-set tag payload, template stacks under the era's component table.</summary>
+    /// <summary>777+ (26.3, unchanged at 778): the holder-set tag payload, template stacks under the era's component table.</summary>
     /// <param name="table">The era's component table.</param>
     /// <returns>The shape.</returns>
     internal static RecipeBookWire V26_3(ItemComponentTable table) =>

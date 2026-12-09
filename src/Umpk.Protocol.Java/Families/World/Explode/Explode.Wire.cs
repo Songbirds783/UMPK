@@ -197,6 +197,43 @@ public static partial class WorldEffectCodecs
     public static readonly PacketCodec<ClientboundExplodePacket> ExplodeV26_3 =
         RadiusExplode(ParticleCodec.ModernV26_3, ItemPacketCodecShared.Table777, hasPlaySoundField: true);
 
+    /// <summary>26.4 (778) explosion: the 777 fields with the player-knockback vec3 and the trailing bool playSound REMOVED, and the explosion particle and sound each becoming optional — so the frame is center, radius, block count, optional particle, optional sound, weighted block-particle list. Its own particle ordering and component table.</summary>
+    public static readonly PacketCodec<ClientboundExplodePacket> ExplodeV26_4 =
+        PacketCodec<ClientboundExplodePacket>.Of(
+            (ref PacketWriter w, ClientboundExplodePacket p, PacketCodecContext _) =>
+            {
+                WriteVec3(ref w, p.Center);
+                w.WriteFloat(p.Radius);
+                w.WriteInt(p.BlockCount);
+                w.WriteOptionalStruct(p.Particle, static (ref PacketWriter ww, ParticleData pd) => ParticleCodec.WriteModern(ref ww, pd));
+                w.WriteBool(p.Sound is not null);
+                if (p.Sound is not null)
+                    SoundCodec.WriteHolder(ref w, p.Sound);
+
+                w.WriteList(p.BlockParticles, static (ref PacketWriter ew, ExplosionParticleInfo info) =>
+                {
+                    ParticleCodec.WriteModern(ref ew, info.Particle);
+                    ew.WriteFloat(info.Scaling);
+                    ew.WriteFloat(info.Speed);
+                    ew.WriteVarInt(info.Weight);
+                });
+            },
+            (ref PacketReader r, PacketCodecContext ctx) =>
+            {
+                Vec3d center = ReadVec3(ref r);
+                float radius = r.ReadFloat();
+                int blockCount = r.ReadInt();
+                ParticleData? particle = r.ReadOptionalStruct((ref PacketReader er) => ParticleCodec.ReadModern(ref er, ParticleCodec.ModernV26_4, ItemPacketCodecShared.Table778, ctx));
+                SoundEventHolder? sound = r.ReadBool() ? SoundCodec.ReadHolder(ref r) : null;
+                ExplosionParticleInfo[] blockParticles = r.ReadList((ref PacketReader er) =>
+                {
+                    ParticleData bp = ParticleCodec.ReadModern(ref er, ParticleCodec.ModernV26_4, ItemPacketCodecShared.Table778, ctx);
+                    return new ExplosionParticleInfo(bp, er.ReadFloat(), er.ReadFloat(), er.ReadVarInt());
+                });
+                return new ClientboundExplodePacket(center, 0f, [], 0f, 0f, 0f, Knockback: null, particle, sound, radius, blockCount, blockParticles) { PlaySound = sound is not null };
+            },
+            WireShape.Of("vec3,float,int,optional_particle,optional_sound,weighted_particles"));
+
     /// <summary>The 773-777 explosion body, parameterized by the two particle-facing era tables. <paramref name="hasPlaySoundField"/> selects the 777 trailing bool after the weighted block-particle list; 773-776 carry no such field and always play the sound.</summary>
     private static PacketCodec<ClientboundExplodePacket> RadiusExplode(
         IReadOnlyDictionary<int, ParticleOptionShape> shapes, ItemComponentTable components, bool hasPlaySoundField = false) =>
@@ -242,7 +279,7 @@ public static partial class WorldEffectCodecs
     /// <summary>Adds this packet's timelines to the binding table.</summary>
     internal static void DeclareExplode(PacketBindings bindings)
     {
-        // The explosion frame has seven wire eras:
+        // The explosion frame has eight wire eras:
         //   47-754  1.8-1.16.5    float center, strength, INT-counted offsets, float motion
         //   755-760 1.17-1.19.2   the same with a VarInt-counted list
         //   761-764 1.19.3-1.20.2 the same with a DOUBLE center
@@ -250,6 +287,7 @@ public static partial class WorldEffectCodecs
         //   768-772 1.21.2-1.21.8 center, optional knockback, particle, sound holder
         //   773-776 1.21.9-26.2   + radius, block count, weighted block-particle list
         //   777     26.3          + trailing bool playSound
+        //   778     26.4          knockback and playSound removed; particle and sound optional
         //
         // From 768, particle ids and item-particle payloads also follow the active particle registry and item-component table. The bindings therefore use the same boundaries as level-particles.
         bindings.Packet(WorldPackets.Clientbound.Explode)
@@ -265,6 +303,7 @@ public static partial class WorldEffectCodecs
             .From(JavaProtocols.V1_21_11, WorldEffectCodecs.ExplodeV1_21_11)
             .From(JavaProtocols.V26_1, WorldEffectCodecs.ExplodeV26_1)
             .From(JavaProtocols.V26_2, WorldEffectCodecs.ExplodeV26_2)
-            .From(JavaProtocols.V26_3, WorldEffectCodecs.ExplodeV26_3);
+            .From(JavaProtocols.V26_3, WorldEffectCodecs.ExplodeV26_3)
+            .From(JavaProtocols.V26_4, WorldEffectCodecs.ExplodeV26_4);
     }
 }

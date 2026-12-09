@@ -235,6 +235,38 @@ public static class ParticleCodec
     private static readonly IReadOnlyDictionary<int, ParticleOptionShape> ShapesV26_3 =
         ResolveShapes(ParticleIds.V26_3, PayloadsV26_3);
 
+    /// <summary>778 (26.4). Its own ids (<c>freezing</c> arrives option-free, <c>item_snowball</c> is removed), and <c>current_down</c> / <c>bubble_column_up</c> each gained a float option (pop chance / radius).</summary>
+    private static readonly (string Name, ParticleOptionShape Shape)[] PayloadsV26_4 =
+    [
+        ("minecraft:block", ParticleOptionShape.VarInt),
+        ("minecraft:block_marker", ParticleOptionShape.VarInt),
+        ("minecraft:geyser", ParticleOptionShape.Int),
+        ("minecraft:geyser_base", ParticleOptionShape.IntFloat),
+        ("minecraft:geyser_poof", ParticleOptionShape.IntFloat),
+        ("minecraft:geyser_plume", ParticleOptionShape.Int),
+        ("minecraft:dragon_breath", ParticleOptionShape.Float),
+        ("minecraft:dust", ParticleOptionShape.DustColor),
+        ("minecraft:dust_color_transition", ParticleOptionShape.DustTransition),
+        ("minecraft:effect", ParticleOptionShape.IntFloat),
+        ("minecraft:entity_effect", ParticleOptionShape.Int),
+        ("minecraft:falling_dust", ParticleOptionShape.VarInt),
+        ("minecraft:tinted_leaves", ParticleOptionShape.Int),
+        ("minecraft:sculk_charge", ParticleOptionShape.Float),
+        ("minecraft:flash", ParticleOptionShape.Int),
+        ("minecraft:instant_effect", ParticleOptionShape.IntFloat),
+        ("minecraft:item", ParticleOptionShape.ItemTemplate),
+        ("minecraft:vibration", ParticleOptionShape.Vibration),
+        ("minecraft:trail", ParticleOptionShape.Trail),
+        ("minecraft:shriek", ParticleOptionShape.VarInt),
+        ("minecraft:dust_pillar", ParticleOptionShape.VarInt),
+        ("minecraft:block_crumble", ParticleOptionShape.VarInt),
+        ("minecraft:current_down", ParticleOptionShape.Float),
+        ("minecraft:bubble_column_up", ParticleOptionShape.Float),
+    ];
+
+    private static readonly IReadOnlyDictionary<int, ParticleOptionShape> ShapesV26_4 =
+        ResolveShapes(ParticleIds.V26_4, PayloadsV26_4);
+
     /// <summary>Joins an era's payload table onto its generated id ordering. A payload named for a type the era does not have is a hard failure rather than a dropped entry: a missing shape reads zero option bytes for a type that carries some, which desynchronizes every byte behind it.</summary>
     private static IReadOnlyDictionary<int, ParticleOptionShape> ResolveShapes(
         string[] ids, (string Name, ParticleOptionShape Shape)[] payloads)
@@ -276,6 +308,9 @@ public static class ParticleCodec
 
     /// <summary>The 26.3 (protocol 777) particle option shape table.</summary>
     public static IReadOnlyDictionary<int, ParticleOptionShape> ModernV26_3 => ShapesV26_3;
+
+    /// <summary>The 26.4 (protocol 778) particle option shape table.</summary>
+    public static IReadOnlyDictionary<int, ParticleOptionShape> ModernV26_4 => ShapesV26_4;
 
     /// <summary>Reads a modern particle: a VarInt type id, then the type-specific options captured verbatim. The shape table tells the reader how many option bytes the type carries. Item particles read a full modern <c>ItemStack</c> (era-selected via <paramref name="icons"/>, including data components) and re-serialize it into the captured option bytes so the payload still round-trips byte-exactly.</summary>
     internal static ParticleData ReadModern(
