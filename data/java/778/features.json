@@ -1,0 +1,33 @@
+{
+  "_provenance": {
+    "version": "26.4",
+    "protocol": 778,
+    "kind": "curated",
+    "note": "feature toggles; verified against 26.4 reports and decompiled source (login redesign with key/apply_options/setup_compression, add_entity_motion inserted at play clientbound id 2, configuration-phase commands packet, argument type registry re-sorted with minecraft:-namespaced brigadier parsers and word replacing string, dispense_behavior component, entity serializer order and DYE_COLOR metadata id 43 unchanged)"
+  },
+  "flags": {
+    "configurationPhase": true,
+    "bundles": true,
+    "chatSigning": "v3",
+    "nbtWireFormat": "javaRootTagOrString",
+    "blockPosLayout": "modern",
+    "itemStackFormat": "hashed",
+    "hashedSlots": true,
+    "lightInChunkPacket": false,
+    "dimensionEncoding": "registryHolder",
+    "metadataTerminator": "0xff",
+    "fluidMovement": "swimmingUpdate",
+    "waterTravel": "sprintAware",
+    "waterClimbBump": true,
+    "elytra": true,
+    "swimPose": true,
+    "crawlPose": true,
+    "perSectionFluidCounts": true,
+    "argumentTypeEra": "v26_4"
+  },
+  "physics": {
+    "poseBoundingBoxEra": "modern",
+    "defaultFriction": 0.6,
+    "waterFriction": 0.8
+  }
+}

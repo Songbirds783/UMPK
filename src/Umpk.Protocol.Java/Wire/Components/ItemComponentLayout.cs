@@ -70,6 +70,9 @@ internal readonly record struct ItemComponentLayout(
     /// <summary>777 (26.3): its own 122-id ordering (thirteen components added, <c>swing_animation</c> and <c>map_color</c> removed), the 26.1 payloads. New components stay unmodeled until typed: the table reports their identifiers and the compact path raises the packet-scoped fault.</summary>
     public static ItemComponentLayout V26_3 { get; } = V26_2 with { Ordering = ComponentIds.V26_3, PotDecorationsStacks = true };
 
+    /// <summary>778 (26.4): its own 123-id ordering (<c>dispense_behavior</c> inserted at wire id 45, <c>cushion</c> and <c>color</c> appended at the end), the 26.3 payload family byte-for-byte. Like 777, the added components stay unmodeled until typed.</summary>
+    public static ItemComponentLayout V26_4 { get; } = V26_3 with { Ordering = ComponentIds.V26_4 };
+
     /// <inheritdoc />
     public override string ToString()
     {

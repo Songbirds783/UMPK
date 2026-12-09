@@ -12,7 +12,7 @@ Login Clientbound 0x03 minecraft:login_compression LoginCodecs.Compression read:
 Login Serverbound 0x00 minecraft:hello LoginCodecs.ClientHelloV1_8 read:1 shape:client_hello(rawuuid=0,helloprofile=0,finishedprops=0,finishedsession=0,helloauth=0,legacyreason=1,literalreason=0)
 Login Serverbound 0x01 minecraft:key LoginCodecs.Key read:2 shape:bytes,bytes
 Play Clientbound 0x00 minecraft:keep_alive PlayKeepAliveCodecs.ClientV1_8 read:1 shape:varint
-Play Clientbound 0x01 minecraft:login JoinGameCodecs.V1_8 read:10 shape:join_game(legacy=1,onlinemode=0)
+Play Clientbound 0x01 minecraft:login JoinGameCodecs.V1_8 read:10 shape:join_game(legacy=1,onlinemode=0,omitseeddebug=0)
 Play Clientbound 0x02 minecraft:chat ChatCodecs.ClientLegacyV1_8 fault:ComponentFormatException shape:opaque
 Play Clientbound 0x03 minecraft:set_time WorldStateCodecs.SetTimeV1_8 read:16 via:minecraft:update_time shape:opaque
 Play Clientbound 0x04 minecraft:set_equipment EntityEquipmentCodecs.SetEquipmentV1_8 read:9 via:minecraft:entity_equipment shape:opaque

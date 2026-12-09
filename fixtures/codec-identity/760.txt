@@ -28,7 +28,7 @@ Play Clientbound 0x0B minecraft:change_difficulty WorldStateCodecs.ChangeDifficu
 Play Clientbound 0x0C minecraft:chat_preview marker n/a shape:opaque
 Play Clientbound 0x0D minecraft:clear_titles TitleCodecs.ClearTitlesV1_17 read:1 shape:opaque
 Play Clientbound 0x0E minecraft:command_suggestions CommandSuggestionCodecs.CommandSuggestionsV1_13 read:4 shape:opaque
-Play Clientbound 0x0F minecraft:commands CommandTreeCodecs.V1_19 fault:ProtocolViolationException shape:varint*node,varint|argtypes/d2ce4bd9,timemin=0
+Play Clientbound 0x0F minecraft:commands CommandTreeCodecs.V1_19 fault:ProtocolViolationException shape:varint*node,varint|argtypes/d2ce4bd9,timemin=0,sugg=str
 Play Clientbound 0x10 minecraft:container_close ContainerCodecs.ContainerCloseClientV1_8 read:1 shape:opaque
 Play Clientbound 0x11 minecraft:container_set_content ContainerCodecs.ContainerSetContentV1_17_1 read:4 shape:byte,varint,varint*stack,stack|presentid
 Play Clientbound 0x12 minecraft:container_set_data ContainerCodecs.ContainerSetDataV1_8 read:5 shape:opaque
@@ -46,7 +46,7 @@ Play Clientbound 0x1D minecraft:game_event WorldStateCodecs.GameEventV1_14 read:
 Play Clientbound 0x1E minecraft:horse_screen_open marker n/a shape:opaque
 Play Clientbound 0x1F minecraft:initialize_border WorldBorderCodecs.InitializeBorderV1_17 read:36 shape:opaque
 Play Clientbound 0x20 minecraft:keep_alive PlayKeepAliveCodecs.ClientV1_12_2 read:8 shape:long
-Play Clientbound 0x21 minecraft:level_chunk_with_light ChunkCodecs.V1_18 read:256 shape:int,int,heightmaps_nbt,sections,block_entities,light|JavaNamedRoot,PrefixedChecked,fluid=0,biome=1,min=8
+Play Clientbound 0x21 minecraft:level_chunk_with_light ChunkCodecs.V1_18 read:256 shape:int,int,heightmaps_nbt,sections,block_entities,light|JavaNamedRoot,PrefixedChecked,fluid=0,biome=1,biomeCells=64,min=8
 Play Clientbound 0x22 minecraft:level_event WorldEffectCodecs.LevelEventV1_14 read:17 shape:opaque
 Play Clientbound 0x23 minecraft:level_particles WorldEffectCodecs.LevelParticlesV1_19 read:256 shape:opaque
 Play Clientbound 0x24 minecraft:light_update WorldStateCodecs.LightUpdateV1_17 read:9 shape:opaque

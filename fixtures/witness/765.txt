@@ -27,7 +27,7 @@ Status Serverbound 0x00 minecraft:status_request StatusCodecs.Request src:none
 Status Serverbound 0x01 minecraft:ping_request StatusCodecs.Ping src:none
 Login Clientbound 0x00 minecraft:login_disconnect LoginCodecs.DisconnectV1_20_3 src:none
 Login Clientbound 0x01 minecraft:hello LoginCodecs.ServerHelloV1_8 src:none
-Login Clientbound 0x02 minecraft:login_finished LoginCodecs.FinishedV1_19 src:corpus@759 w:24 ok LoginFinished{Properties=[0:],SessionId=null,StrictErrorHandling=false,Username='UmpkL4',Uuid=bd h=37D19754
+Login Clientbound 0x02 minecraft:login_finished LoginCodecs.FinishedV1_19 src:corpus@759 w:24 ok LoginFinished{Options=0,Properties=[0:],SessionId=null,StrictErrorHandling=false,Username='UmpkL h=34B16408
     reject:P735(read:23) reject:P766(ProtocolViolationException)
 Login Clientbound 0x03 minecraft:login_compression LoginCodecs.Compression src:none
 Login Clientbound 0x04 minecraft:custom_query LoginChannelCodecs.CustomQuery src:none
@@ -68,8 +68,8 @@ Play Clientbound 0x0D minecraft:chunk_batch_start WorldStateCodecs.ChunkBatchSta
 Play Clientbound 0x0E minecraft:chunks_biomes WorldStateCodecs.ChunksBiomesV1_19_4 src:none
 Play Clientbound 0x0F minecraft:clear_titles TitleCodecs.ClearTitlesV1_17 src:none
 Play Clientbound 0x10 minecraft:command_suggestions CommandSuggestionCodecs.CommandSuggestionsV1_20_3 src:none
-Play Clientbound 0x11 minecraft:commands CommandTreeCodecs.V1_20_3 src:corpus@765 w:255 ok Commands{Tree=CommandTreeData{Nodes=[25:CommandNodeData{Argument=null,Children=F4D3C6B4,Flags=0, h=281F3B3A
-    reject:P762(+58C50AC2) reject:P766(+F12A7DB2)
+Play Clientbound 0x11 minecraft:commands CommandTreeCodecs.V1_20_3 src:corpus@765 w:255 ok Commands{Tree=CommandTreeData{Nodes=[25:CommandNodeData{Argument=null,Children=F4D3C6B4,Flags=0, h=6F18813D
+    reject:P762(+434DF165) reject:P766(+DF6AF267)
 Play Clientbound 0x12 minecraft:container_close ContainerCodecs.ContainerCloseClientV1_8 src:none
 Play Clientbound 0x13 minecraft:container_set_content ContainerCodecs.ContainerSetContentV1_20_2 src:synth w:17 ok ContainerSetContent{CarriedItem=ItemStack{Book=null,Components=[0:],Count=3,CustomName=null,Dama h=A3368B0B
     reject:P756(Id=6A2EE463) reject:P766(ProtocolViolationException)

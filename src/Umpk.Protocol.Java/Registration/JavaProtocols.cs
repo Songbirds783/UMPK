@@ -152,4 +152,7 @@ internal static class JavaProtocols
 
     /// <summary>26.3.</summary>
     public const int V26_3 = 777;
+
+    /// <summary>26.4.</summary>
+    public const int V26_4 = 778;
 }

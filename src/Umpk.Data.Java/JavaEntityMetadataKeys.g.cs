@@ -19,6 +19,7 @@ public sealed partial class JavaEntityMetadataKeys
         210 or 315 or 316 or 335 or 338 or 340 or 393 or 401 or 404 => Band210,
         477 or 480 or 485 or 490 or 498 or 573 or 575 or 578 or 735 or 736 or 751 or 753 or 754 => Band477,
         755 or 756 or 757 or 758 or 759 or 760 or 761 or 762 or 763 or 764 or 765 or 766 or 767 or 768 or 769 or 770 or 771 or 772 or 773 or 774 or 775 or 776 or 777 => Band755,
+        778 => Band778,
         _ => throw Unsupported(protocol),
     };
 
@@ -103,5 +104,25 @@ public sealed partial class JavaEntityMetadataKeys
             new(EntityMetadataKeys.ArrowCount, 12),
             new(EntityMetadataKeys.IsBaby, 14),
             new(EntityMetadataKeys.CubeSize, 14),
+        ]);
+
+    /// <summary>Protocol 778 (26.4).</summary>
+    private static JavaEntityMetadataKeys Band778 { get; } = new(
+        8,
+        [
+            new(EntityMetadataKeys.SharedFlags, 0),
+            new(EntityMetadataKeys.AirSupply, 1),
+            new(EntityMetadataKeys.CustomNameVisible, 2),
+            new(EntityMetadataKeys.CustomName, 3),
+            new(EntityMetadataKeys.Silent, 4),
+            new(EntityMetadataKeys.NoGravity, 5),
+            new(EntityMetadataKeys.Pose, 6),
+            new(EntityMetadataKeys.TicksFrozen, 7),
+            new(EntityMetadataKeys.EffectParticles, 9),
+            new(EntityMetadataKeys.EffectAmbience, 10),
+            new(EntityMetadataKeys.ArrowCount, 11),
+            new(EntityMetadataKeys.Health, 13),
+            new(EntityMetadataKeys.IsBaby, 16),
+            new(EntityMetadataKeys.CubeSize, 16),
         ]);
 }

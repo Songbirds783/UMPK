@@ -27,7 +27,7 @@ Status Serverbound 0x00 minecraft:status_request StatusCodecs.Request src:none
 Status Serverbound 0x01 minecraft:ping_request StatusCodecs.Ping src:none
 Login Clientbound 0x00 minecraft:login_disconnect LoginCodecs.DisconnectV1_8 src:none
 Login Clientbound 0x01 minecraft:hello LoginCodecs.ServerHelloV1_8 src:none
-Login Clientbound 0x02 minecraft:login_finished LoginCodecs.FinishedV1_19 src:corpus@759 w:24 ok LoginFinished{Properties=[0:],SessionId=null,StrictErrorHandling=false,Username='UmpkL4',Uuid=bd h=37D19754
+Login Clientbound 0x02 minecraft:login_finished LoginCodecs.FinishedV1_19 src:corpus@759 w:24 ok LoginFinished{Options=0,Properties=[0:],SessionId=null,StrictErrorHandling=false,Username='UmpkL h=34B16408
     reject:P735(read:23) reject:P766(ProtocolViolationException)
 Login Clientbound 0x03 minecraft:login_compression LoginCodecs.Compression src:none
 Login Clientbound 0x04 minecraft:custom_query LoginChannelCodecs.CustomQuery src:none
@@ -49,8 +49,8 @@ Play Clientbound 0x0A minecraft:boss_event BossBarCodecs.BossEventV1_9 src:none
 Play Clientbound 0x0B minecraft:change_difficulty WorldStateCodecs.ChangeDifficultyV1_14 src:none
 Play Clientbound 0x0C minecraft:clear_titles TitleCodecs.ClearTitlesV1_17 src:none
 Play Clientbound 0x0D minecraft:command_suggestions CommandSuggestionCodecs.CommandSuggestionsV1_13 src:none
-Play Clientbound 0x0E minecraft:commands CommandTreeCodecs.V1_19_3 src:synth w:59 ok Commands{Tree=CommandTreeData{Nodes=[6:CommandNodeData{Argument=null,Children=F4D3C6B4,Flags=0,H h=79913307
-    reject:P759(Argument=FD591A02) reject:P762(Argument=FA3A15B4)
+Play Clientbound 0x0E minecraft:commands CommandTreeCodecs.V1_19_3 src:synth w:59 ok Commands{Tree=CommandTreeData{Nodes=[6:CommandNodeData{Argument=null,Children=F4D3C6B4,Flags=0,H h=A84110C3
+    reject:P759(Argument=5B112351) reject:P762(Argument=0DA7A4DA)
 Play Clientbound 0x0F minecraft:container_close ContainerCodecs.ContainerCloseClientV1_8 src:none
 Play Clientbound 0x10 minecraft:container_set_content ContainerCodecs.ContainerSetContentV1_17_1 src:synth w:17 ok ContainerSetContent{CarriedItem=ItemStack{Book=null,Components=[0:],Count=3,CustomName=null,Dama h=F4812A5F
     reject:P477(ProtocolViolationException) reject:P764(Id=AAF89CB0)

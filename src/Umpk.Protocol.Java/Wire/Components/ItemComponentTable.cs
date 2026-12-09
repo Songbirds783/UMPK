@@ -159,6 +159,10 @@ internal sealed partial class ItemComponentTable
     /// <returns>The table.</returns>
     public static ItemComponentTable V26_3() => Build(ItemComponentLayout.V26_3);
 
+    /// <summary>Builds the 26.4 (protocol 778) component id table: its own 123-id ordering, the 26.3 payload family unchanged, and the 26.1 nested-stack template form.</summary>
+    /// <returns>The table.</returns>
+    public static ItemComponentTable V26_4() => Build(ItemComponentLayout.V26_4);
+
     /// <summary>
     /// The three components whose payload shapes change at 1.21.9 and therefore require codecs from protocol 773 onward that differ from their 1.21.5 codecs.
     /// <list type="bullet">

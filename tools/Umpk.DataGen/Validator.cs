@@ -561,8 +561,9 @@ internal static partial class Validator
                 owners.Add(index, name);
 
         // Entity's own block is allocated in declaration order, so the five 1.8 fields are 0 through 4 on every protocol and the conditional ones follow in that order where they exist.
+        // 26.4 (protocol 778) swapped Entity.DATA_CUSTOM_NAME_VISIBLE ahead of Entity.DATA_CUSTOM_NAME in the constructor's define sequence; every earlier protocol keeps the name-first order.
         int expected = 0;
-        foreach (string name in OrderedMetadataKeys)
+        foreach (string name in OrderedMetadataKeysFor(version.Protocol))
             if (keys.TryGetValue(name, out int index) && index != expected++)
             {
                 problems.Add($"proto {version.Protocol}: metadata key '{name}' is at index {index}, not {expected - 1}");
@@ -586,12 +587,22 @@ internal static partial class Validator
         "no_gravity", "pose", "ticks_frozen",
     ];
 
+    private static readonly string[] OrderedMetadataKeys778 =
+    [
+        "shared_flags", "air_supply", "custom_name_visible", "custom_name", "silent",
+        "no_gravity", "pose", "ticks_frozen",
+    ];
+
+    private static string[] OrderedMetadataKeysFor(int protocol) => protocol >= 778 ? OrderedMetadataKeys778 : OrderedMetadataKeys;
+
     private static readonly HashSet<string> KnownMetadataKeys =
     [
         .. RequiredMetadataKeys, "no_gravity", "pose", "ticks_frozen", "is_baby", "cube_size",
     ];
 
-    /// <summary>Metadata indexes vanilla assigns twice, once per subclass chain: an index is the next free slot of the declaring class's own chain, so two chains that never mix can legitimately share one. Both <c>is_baby</c> (AgeableMob, whose Zombie/Piglin/Zoglin subclasses reuse the same accessor) and <c>cube_size</c> (AbstractCubeMob for slimes/magma cubes/sulfur cubes) sit at 14, directly after Mob's flag at 13. Only that exact key pair is exempt — any other reuse is still a real conflict — keyed as the ordinal-sorted pair joined by a pipe.</summary>
+    /// <summary>
+    /// Metadata indexes vanilla assigns twice, once per subclass chain: an index is the next free slot of the declaring class's own chain, so two chains that never mix can legitimately share one. Both <c>is_baby</c> (AgeableMob, whose Zombie/Piglin/Zoglin subclasses reuse the same accessor) and <c>cube_size</c> (AbstractCubeMob for slimes/magma cubes/sulfur cubes) sit directly after Mob's flag byte (14 on 47 through 777 where Mob's flag is 13; 16 on 778 onward where LivingEntity grew to seven fields and Mob's flag is 15). Only that exact key pair is exempt — any other reuse is still a real conflict — keyed as the ordinal-sorted pair joined by a pipe.
+    /// </summary>
     private static readonly HashSet<string> SharedMetadataIndexPairs = ["cube_size|is_baby"];
 
     /// <summary>

@@ -27,7 +27,7 @@ Status Serverbound 0x00 minecraft:status_request StatusCodecs.Request src:none
 Status Serverbound 0x01 minecraft:ping_request StatusCodecs.Ping src:none
 Login Clientbound 0x00 minecraft:login_disconnect LoginCodecs.DisconnectV1_20_3 src:none
 Login Clientbound 0x01 minecraft:hello LoginCodecs.ServerHelloV1_20_5 src:none
-Login Clientbound 0x02 minecraft:login_finished LoginCodecs.FinishedV1_20_5 src:corpus@766 w:27 ok LoginFinished{Properties=[0:],SessionId=null,StrictErrorHandling=true,Username='UmpkRecB',Uuid=3 h=B2F0FCD9
+Login Clientbound 0x02 minecraft:login_finished LoginCodecs.FinishedV1_20_5 src:corpus@766 w:27 ok LoginFinished{Options=0,Properties=[0:],SessionId=null,StrictErrorHandling=true,Username='UmpkRe h=2F68E7B5
     reject:P759(read:26) reject:P768(read:26)
 Login Clientbound 0x03 minecraft:login_compression LoginCodecs.Compression src:none
 Login Clientbound 0x04 minecraft:custom_query LoginChannelCodecs.CustomQuery src:none
@@ -77,8 +77,8 @@ Play Clientbound 0x0D minecraft:chunk_batch_start WorldStateCodecs.ChunkBatchSta
 Play Clientbound 0x0E minecraft:chunks_biomes WorldStateCodecs.ChunksBiomesV1_19_4 src:none
 Play Clientbound 0x0F minecraft:clear_titles TitleCodecs.ClearTitlesV1_17 src:none
 Play Clientbound 0x10 minecraft:command_suggestions CommandSuggestionCodecs.CommandSuggestionsV1_20_3 src:none
-Play Clientbound 0x11 minecraft:commands CommandTreeCodecs.V1_20_5 src:synth w:59 ok Commands{Tree=CommandTreeData{Nodes=[6:CommandNodeData{Argument=null,Children=F4D3C6B4,Flags=0,H h=86247555
-    reject:P765(ProtocolViolationException) reject:P770(Argument=B338F731)
+Play Clientbound 0x11 minecraft:commands CommandTreeCodecs.V1_20_5 src:synth w:59 ok Commands{Tree=CommandTreeData{Nodes=[6:CommandNodeData{Argument=null,Children=F4D3C6B4,Flags=0,H h=C77874CD
+    reject:P765(ProtocolViolationException) reject:P770(Argument=99BCF4E1)
 Play Clientbound 0x12 minecraft:container_close ContainerCodecs.ContainerCloseClientV1_8 src:none
 Play Clientbound 0x13 minecraft:container_set_content ContainerCodecs.ContainerSetContentV1_20_5 src:synth w:143 ok ContainerSetContent{CarriedItem=ItemStack{Book=null,Components=[1:DataComponentEntry{IsRemoval=f h=0DF4FC8F
     reject:P764(NbtFormatException) reject:P767(Type=6458E61B)

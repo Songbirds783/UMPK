@@ -27,7 +27,7 @@ Status Serverbound 0x00 minecraft:status_request StatusCodecs.Request src:none
 Status Serverbound 0x01 minecraft:ping_request StatusCodecs.Ping src:none
 Login Clientbound 0x00 minecraft:login_disconnect LoginCodecs.DisconnectV1_21_5 src:none
 Login Clientbound 0x01 minecraft:hello LoginCodecs.ServerHelloV1_20_5 src:none
-Login Clientbound 0x02 minecraft:login_finished LoginCodecs.FinishedV1_19 src:corpus@768 w:24 ok LoginFinished{Properties=[0:],SessionId=null,StrictErrorHandling=false,Username='UmpkL6',Uuid=a8 h=0F04A18B
+Login Clientbound 0x02 minecraft:login_finished LoginCodecs.FinishedV1_19 src:corpus@768 w:24 ok LoginFinished{Options=0,Properties=[0:],SessionId=null,StrictErrorHandling=false,Username='UmpkL h=1C32A804
     reject:P766(ProtocolViolationException) reject:P776(ProtocolViolationException)
 Login Clientbound 0x03 minecraft:login_compression LoginCodecs.Compression src:none
 Login Clientbound 0x04 minecraft:custom_query LoginChannelCodecs.CustomQuery src:none
@@ -78,8 +78,8 @@ Play Clientbound 0x0C minecraft:chunk_batch_start WorldStateCodecs.ChunkBatchSta
 Play Clientbound 0x0D minecraft:chunks_biomes WorldStateCodecs.ChunksBiomesV1_19_4 src:none
 Play Clientbound 0x0E minecraft:clear_titles TitleCodecs.ClearTitlesV1_17 src:none
 Play Clientbound 0x0F minecraft:command_suggestions CommandSuggestionCodecs.CommandSuggestionsV1_20_3 src:none
-Play Clientbound 0x10 minecraft:commands CommandTreeCodecs.V1_21_5 src:synth w:59 ok Commands{Tree=CommandTreeData{Nodes=[6:CommandNodeData{Argument=null,Children=F4D3C6B4,Flags=0,H h=70423174
-    reject:P766(ProtocolViolationException) reject:P771(Argument=D37A0479)
+Play Clientbound 0x10 minecraft:commands CommandTreeCodecs.V1_21_5 src:synth w:59 ok Commands{Tree=CommandTreeData{Nodes=[6:CommandNodeData{Argument=null,Children=F4D3C6B4,Flags=0,H h=A4E6726B
+    reject:P766(ProtocolViolationException) reject:P771(Argument=2EBE023A)
 Play Clientbound 0x11 minecraft:container_close ContainerCodecs.ContainerCloseClientModern src:none
 Play Clientbound 0x12 minecraft:container_set_content MakeContainerSetContent(Table770) src:synth w:143 ok ContainerSetContent{CarriedItem=ItemStack{Book=null,Components=[1:DataComponentEntry{IsRemoval=f h=7370CCEB
     reject:P769(ProtocolViolationException) reject:P771(Id=389636FB)
@@ -135,7 +135,7 @@ Play Clientbound 0x48 minecraft:reset_score ScoreboardCodecs.ResetScoreV1_20_3 s
 Play Clientbound 0x49 minecraft:resource_pack_pop ResourcePackCodecs.ResourcePackPopV1_20_3 src:none
 Play Clientbound 0x4A minecraft:resource_pack_push ResourcePackCodecs.ResourcePackPushV1_21_5 src:none
 Play Clientbound 0x4B minecraft:respawn WorldStateCodecs.RespawnV1_21_2 src:synth w:65 ok Respawn{DataToKeep=3,DimensionTypeNbt=null,Legacy=null,SpawnInfo=CommonPlayerSpawnInfo{Dimension h=A5E6C87C
-    reject:P766(read:64)
+    reject:P766(read:64) reject:P778(read:42)
 Play Clientbound 0x4C minecraft:rotate_head EntityMoveCodecs.RotateHead src:none
 Play Clientbound 0x4D minecraft:section_blocks_update WorldBlockCodecs.SectionBlocksUpdateV1_20 src:none
 Play Clientbound 0x4E minecraft:select_advancements_tab AdvancementCodecs.SelectAdvancementsTabV1_12 src:none

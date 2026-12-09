@@ -27,7 +27,7 @@ Status Serverbound 0x00 minecraft:status_request StatusCodecs.Request src:none
 Status Serverbound 0x01 minecraft:ping_request StatusCodecs.Ping src:none
 Login Clientbound 0x00 minecraft:login_disconnect LoginCodecs.DisconnectV1_8 src:none
 Login Clientbound 0x01 minecraft:hello LoginCodecs.ServerHelloV1_8 src:none
-Login Clientbound 0x02 minecraft:login_finished LoginCodecs.FinishedV1_16 src:corpus@735 w:29 ok LoginFinished{Properties=[0:],SessionId=null,StrictErrorHandling=false,Username='UmpkRecorder',U h=735E89DE
+Login Clientbound 0x02 minecraft:login_finished LoginCodecs.FinishedV1_16 src:corpus@735 w:29 ok LoginFinished{Options=0,Properties=[0:],SessionId=null,StrictErrorHandling=false,Username='UmpkR h=C144E074
     reject:P47(ProtocolViolationException) reject:P759(ProtocolViolationException)
 Login Clientbound 0x03 minecraft:login_compression LoginCodecs.Compression src:none
 Login Clientbound 0x04 minecraft:custom_query LoginChannelCodecs.CustomQuery src:none
@@ -52,7 +52,7 @@ Play Clientbound 0x0D minecraft:change_difficulty WorldStateCodecs.ChangeDifficu
 Play Clientbound 0x0E minecraft:chat ChatCodecs.ClientLegacyV1_16 src:none
 Play Clientbound 0x0F minecraft:section_blocks_update WorldBlockCodecs.SectionBlocksUpdateV1_8 src:none
 Play Clientbound 0x10 minecraft:command_suggestions CommandSuggestionCodecs.CommandSuggestionsV1_13 src:none
-Play Clientbound 0x11 minecraft:commands CommandTreeCodecs.V1_13 src:corpus@393 w:280 ok Commands{Tree=CommandTreeData{Nodes=[17:CommandNodeData{Argument=null,Children=F4D3C6B4,Flags=0, h=5054B334
+Play Clientbound 0x11 minecraft:commands CommandTreeCodecs.V1_13 src:corpus@393 w:280 ok Commands{Tree=CommandTreeData{Nodes=[17:CommandNodeData{Argument=null,Children=F4D3C6B4,Flags=0, h=84DA7195
     reject:P759(ProtocolViolationException)
 Play Clientbound 0x12 minecraft:transaction ContainerCodecs.TransactionClientV1_8 src:none
 Play Clientbound 0x13 minecraft:container_close ContainerCodecs.ContainerCloseClientV1_8 src:none

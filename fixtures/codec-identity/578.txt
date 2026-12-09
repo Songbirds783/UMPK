@@ -47,7 +47,7 @@ Play Clientbound 0x1E minecraft:forget_level_chunk WorldStateCodecs.ForgetLevelC
 Play Clientbound 0x1F minecraft:game_event WorldStateCodecs.GameEventV1_14 read:5 shape:opaque
 Play Clientbound 0x20 minecraft:horse_screen_open marker n/a shape:opaque
 Play Clientbound 0x21 minecraft:keep_alive PlayKeepAliveCodecs.ClientV1_12_2 read:8 shape:long
-Play Clientbound 0x22 minecraft:level_chunk_with_light ChunkCodecs.V1_15 read:256 via:minecraft:level_chunk shape:int,int,bool,varint,heightmaps_nbt,biomes,sections,block_entities|PrefixedRaw,fluid=0,biome=0,min=8
+Play Clientbound 0x22 minecraft:level_chunk_with_light ChunkCodecs.V1_15 read:256 via:minecraft:level_chunk shape:int,int,bool,varint,heightmaps_nbt,biomes,sections,block_entities|PrefixedRaw,fluid=0,biome=0,biomeCells=0,min=8
 Play Clientbound 0x23 minecraft:level_event WorldEffectCodecs.LevelEventV1_14 read:17 shape:opaque
 Play Clientbound 0x24 minecraft:level_particles WorldEffectCodecs.LevelParticlesV1_15 read:256 shape:opaque
 Play Clientbound 0x25 minecraft:light_update WorldStateCodecs.LightUpdateV1_14 read:6 shape:opaque

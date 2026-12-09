@@ -58,7 +58,7 @@ Play Clientbound 0x0D minecraft:chunk_batch_start WorldStateCodecs.ChunkBatchSta
 Play Clientbound 0x0E minecraft:chunks_biomes WorldStateCodecs.ChunksBiomesV1_19_4 read:1 shape:opaque
 Play Clientbound 0x0F minecraft:clear_titles TitleCodecs.ClearTitlesV1_17 read:1 shape:opaque
 Play Clientbound 0x10 minecraft:command_suggestions CommandSuggestionCodecs.CommandSuggestionsV1_20_3 read:4 shape:opaque
-Play Clientbound 0x11 minecraft:commands CommandTreeCodecs.V1_20_5 fault:ProtocolViolationException shape:varint*node,varint|argtypes/623d329f,timemin=1
+Play Clientbound 0x11 minecraft:commands CommandTreeCodecs.V1_20_5 fault:ProtocolViolationException shape:varint*node,varint|argtypes/623d329f,timemin=1,sugg=str
 Play Clientbound 0x12 minecraft:container_close ContainerCodecs.ContainerCloseClientModern read:1 shape:opaque
 Play Clientbound 0x13 minecraft:container_set_content MakeContainerSetContent(Table768) read:4 shape:varint,varint,varint*stack,stack|components/31aee3f7
 Play Clientbound 0x14 minecraft:container_set_data ContainerCodecs.ContainerSetDataModern read:5 shape:opaque
@@ -81,11 +81,11 @@ Play Clientbound 0x24 minecraft:horse_screen_open marker n/a shape:opaque
 Play Clientbound 0x25 minecraft:hurt_animation EntityStateCodecs.HurtAnimation read:5 shape:opaque
 Play Clientbound 0x26 minecraft:initialize_border WorldBorderCodecs.InitializeBorderV1_17 read:36 shape:opaque
 Play Clientbound 0x27 minecraft:keep_alive PlayKeepAliveCodecs.ClientV1_12_2 read:8 shape:long
-Play Clientbound 0x28 minecraft:level_chunk_with_light ChunkCodecs.V1_21_2 read:256 shape:int,int,heightmaps_nbt,sections,block_entities,light|JavaUnnamedRoot,PrefixedRaw,fluid=0,biome=1,min=8
+Play Clientbound 0x28 minecraft:level_chunk_with_light ChunkCodecs.V1_21_2 read:256 shape:int,int,heightmaps_nbt,sections,block_entities,light|JavaUnnamedRoot,PrefixedRaw,fluid=0,biome=1,biomeCells=64,min=8
 Play Clientbound 0x29 minecraft:level_event WorldEffectCodecs.LevelEventV1_14 read:17 shape:opaque
 Play Clientbound 0x2A minecraft:level_particles WorldEffectCodecs.LevelParticlesV1_21_2 read:46 shape:level_particles_modern(shapes=cf5d5468,icons=components/31aee3f7,alwaysshow=0)
 Play Clientbound 0x2B minecraft:light_update WorldStateCodecs.LightUpdateV1_20 read:8 shape:opaque
-Play Clientbound 0x2C minecraft:login JoinGameCodecs.V1_21_2 read:30 shape:join_game(legacy=0,onlinemode=0)
+Play Clientbound 0x2C minecraft:login JoinGameCodecs.V1_21_2 read:30 shape:join_game(legacy=0,onlinemode=0,omitseeddebug=0)
 Play Clientbound 0x2D minecraft:map_item_data WorldMapCodecs.MapItemDataV1_20_3 read:5 shape:varint,byte,bool,opt(varint*icon),patch|nbt/legacy
 Play Clientbound 0x2E minecraft:merchant_offers MakeMerchantOffers(Table768) read:6 shape:varint,varint*offer,varint,varint,bool,bool|components/31aee3f7
 Play Clientbound 0x2F minecraft:move_entity_pos EntityMoveCodecs.MoveEntityPosV1_9 read:8 shape:opaque
@@ -117,7 +117,7 @@ Play Clientbound 0x48 minecraft:remove_mob_effect EntityEffectCodecs.RemoveMobEf
 Play Clientbound 0x49 minecraft:reset_score ScoreboardCodecs.ResetScoreV1_20_3 read:2 shape:opaque
 Play Clientbound 0x4A minecraft:resource_pack_pop ResourcePackCodecs.ResourcePackPopV1_20_3 read:1 shape:opaque
 Play Clientbound 0x4B minecraft:resource_pack_push ResourcePackCodecs.ResourcePackPushV1_20_3 read:20 shape:uuid,string,string,bool,opt_component|nbt/legacy
-Play Clientbound 0x4C minecraft:respawn WorldStateCodecs.RespawnV1_21_2 read:18 shape:spawn_info,byte|dimtypestring=0,sealevel=1
+Play Clientbound 0x4C minecraft:respawn WorldStateCodecs.RespawnV1_21_2 read:18 shape:spawn_info,byte|dimtypestring=0,sealevel=1,omitseeddebug=0
 Play Clientbound 0x4D minecraft:rotate_head EntityMoveCodecs.RotateHead read:2 shape:opaque
 Play Clientbound 0x4E minecraft:section_blocks_update WorldBlockCodecs.SectionBlocksUpdateV1_20 read:9 shape:opaque
 Play Clientbound 0x4F minecraft:select_advancements_tab AdvancementCodecs.SelectAdvancementsTabV1_12 read:1 shape:opaque

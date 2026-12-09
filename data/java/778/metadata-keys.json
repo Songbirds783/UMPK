@@ -1,0 +1,27 @@
+{
+  "_provenance": {
+    "version": "26.4",
+    "protocol": 778,
+    "kind": "curated",
+    "note": "tier-2 semantic metadata key indices; verified against 26.4-decompiled Entity/defineSynchedData order (shared_flags 0, air_supply 1, custom_name_visible 2, custom_name 3, silent 4, no_gravity 5, pose 6, ticks_frozen 7) and LivingEntity order (flags 8, effect_particles 9, effect_ambience 10, arrow_count 11, stinger_count 12, health 13, sleeping_pos 14; health moved after stinger_count versus 26.3); is_baby 16 verified as the AgeableMob chain (Mob.DATA_MOB_FLAGS_ID 15, no fields on PathfinderMob; AgeableMob defines DATA_BABY_ID then AGE_LOCKED); cube_size 16 verified as AbstractCubeMob.ID_SIZE (Mob.DATA_MOB_FLAGS_ID 15; metadata carries reported size - 1); carried_item 8 verified as ItemEntity.DATA_ITEM (26.4-decompile)"
+  },
+  "entity_keys": {
+    "shared_flags": 0,
+    "air_supply": 1,
+    "custom_name": 3,
+    "custom_name_visible": 2,
+    "silent": 4,
+    "no_gravity": 5,
+    "pose": 6,
+    "ticks_frozen": 7,
+    "health": 13,
+    "effect_particles": 9,
+    "effect_ambience": 10,
+    "arrow_count": 11,
+    "is_baby": 16,
+    "cube_size": 16
+  },
+  "item_entity_keys": {
+    "carried_item": 8
+  }
+}
