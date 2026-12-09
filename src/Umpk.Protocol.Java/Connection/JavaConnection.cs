@@ -1,5 +1,6 @@
 using System.Buffers;
 using System.Diagnostics;
+using System.IO;
 using System.IO.Pipelines;
 using System.Runtime.CompilerServices;
 using System.Runtime.InteropServices;
@@ -15,6 +16,7 @@ namespace Umpk.Protocol.Java;
 public sealed class JavaConnection : IAsyncDisposable
 {
     private const int DecodeFailureEvidenceLimit = 256;
+    private int _failedPayloadDumpCounter;
 
     private readonly IDuplexPipe _pipe;
 
@@ -175,7 +177,57 @@ public sealed class JavaConnection : IAsyncDisposable
         gate?.TrySetResult();
     }
 
-    /// <summary>Whether <see cref="EnableEncryption"/> has run on this connection. Encryption can be requested without session authentication on 1.20.5+; it does not determine the server's online mode.</summary>
+    /// <summary>Enables AES-CFB8 encryption with the 26.4 (protocol 778) per-direction key schedule: an explicit key and initial IV for each direction, HKDF-derived from the X25519 shared secret, instead of the pre-26.4 convention that reused one shared secret as both. <paramref name="inboundKey"/>/Iv decrypt what the peer sends; <paramref name="outboundKey"/>/Iv encrypt what we send. Call once, after answering <c>options_applied</c> at the apply_options frame boundary (the login helper does this); releasing the same encryption gate as the shared-secret overload.</summary>
+    public void EnableEncryption(
+        ReadOnlySpan<byte> inboundKey, ReadOnlySpan<byte> inboundIv,
+        ReadOnlySpan<byte> outboundKey, ReadOnlySpan<byte> outboundIv)
+    {
+        _frameReader.EnableDecryption(AesCfb8.Create(inboundKey, inboundIv, forceSoftware: false));
+        _frameWriter.EnableEncryption(AesCfb8.Create(outboundKey, outboundIv, forceSoftware: false));
+        Volatile.Write(ref _encrypted, 1);
+
+        TaskCompletionSource? gate = Interlocked.Exchange(ref _encryptionGate, null);
+        gate?.TrySetResult();
+    }
+
+    /// <summary>Enables inbound decompression only. Vanilla 26.4 arms the inbound side BEFORE its answer packet goes out (<c>ClientHandshakePacketListenerImpl.applyConnectionOptions</c>), so the peer's next frame - which follows its own arming of the same option - can never race the setup.</summary>
+    public void EnableInboundCompression(int threshold)
+    {
+        if (threshold < 0)
+            throw new ArgumentOutOfRangeException(nameof(threshold));
+
+        _frameReader.EnableDecompression(threshold);
+    }
+
+    /// <summary>Enables outbound compression only. Vanilla arms the outbound side only AFTER the answer packet is on the wire, because the peer decodes that answer with the option still disabled.</summary>
+    public void EnableOutboundCompression(int threshold)
+    {
+        if (threshold < 0)
+            throw new ArgumentOutOfRangeException(nameof(threshold));
+
+        _frameWriter.EnableCompression(threshold);
+
+        TaskCompletionSource? gate = Interlocked.Exchange(ref _compressionGate, null);
+        gate?.TrySetResult();
+    }
+
+    /// <summary>Enables inbound AES-CFB8 decryption only, with explicit key and IV (26.4 XDH session flow). Must run BEFORE the options answer leaves, or the peer's post-answer frames can arrive and be read in the clear.</summary>
+    public void EnableInboundEncryption(ReadOnlySpan<byte> inboundKey, ReadOnlySpan<byte> inboundIv)
+    {
+        _frameReader.EnableDecryption(AesCfb8.Create(inboundKey, inboundIv, forceSoftware: false));
+    }
+
+    /// <summary>Enables outbound AES-CFB8 encryption only, with explicit key and IV (26.4 XDH session flow). Arms the writer and releases the encryption gate parked at the options-request frame boundary.</summary>
+    public void EnableOutboundEncryption(ReadOnlySpan<byte> outboundKey, ReadOnlySpan<byte> outboundIv)
+    {
+        _frameWriter.EnableEncryption(AesCfb8.Create(outboundKey, outboundIv, forceSoftware: false));
+        Volatile.Write(ref _encrypted, 1);
+
+        TaskCompletionSource? gate = Interlocked.Exchange(ref _encryptionGate, null);
+        gate?.TrySetResult();
+    }
+
+    /// <summary>Whether <see cref="EnableEncryption(ReadOnlySpan{byte})"/> has run on this connection. Encryption can be requested without session authentication on 1.20.5+; it does not determine the server's online mode.</summary>
     public bool IsEncrypted => Volatile.Read(ref _encrypted) != 0;
 
     /// <summary>Switches inbound delivery to frame mode with the given decode filter.</summary>
@@ -728,6 +780,30 @@ public sealed class JavaConnection : IAsyncDisposable
             codec?.CodecIdentity ?? "unknown",
             payload.Length,
             evidence.Length);
+
+        if (evidence.Length > 0)
+            _logger.LogWarning(
+                "Fatal decode payload prefix (first {Count} byte(s)): {Hex}.",
+                evidence.Length,
+                Convert.ToHexString(evidence));
+
+        // Full payload sidecar for offline analysis (play/config phases only; login and handshake stay suppressed).
+        if (!suppressEvidence && !sensitivePhase && payload.Length > 0)
+        {
+            try
+            {
+                int dumpIndex = Interlocked.Increment(ref _failedPayloadDumpCounter);
+                string dumpPath = Path.Combine(
+                    AppContext.BaseDirectory,
+                    $"umpk-failed-payload-{dumpIndex}-proto-{protocol?.ToString(System.Globalization.CultureInfo.InvariantCulture) ?? "unknown"}-wire-0x{wireId:X2}.bin");
+                File.WriteAllBytes(dumpPath, payload.ToArray());
+                _logger.LogWarning("Fatal decode payload written to {Path}.", dumpPath);
+            }
+            catch (Exception dumpEx)
+            {
+                _logger.LogDebug(dumpEx, "Failed to write the fatal decode payload sidecar.");
+            }
+        }
 
         Action<PacketDecodeFailure>? handlers = PacketDecodeFailed;
         if (handlers is null)

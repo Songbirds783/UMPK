@@ -67,14 +67,15 @@ public static partial class LoginCodecs
     /// <summary>Adds this packet's timelines to the binding table.</summary>
     internal static void DeclareLoginFinished(PacketBindings bindings)
     {
-        // The uuid is a string through 1.15.2 and a 16-byte integer array from 1.16; the profile property array begins at 1.19. Protocols 766/767 (1.20.5-1.21.1) carry the deprecated trailing strict-error-handling bool (introduced 1.20.5, removed 1.21.2), and 26.2 appends the session id.
+        // The uuid is a string through 1.15.2 and a 16-byte integer array from 1.16; the profile property array begins at 1.19. Protocols 766/767 (1.20.5-1.21.1) carry the deprecated trailing strict-error-handling bool (introduced 1.20.5, removed 1.21.2), 26.2 appends the session id, and 26.4 (778) appends the connection-options flags byte after it.
         bindings.Packet(LoginPackets.Clientbound.LoginFinished)
             .From(JavaProtocols.V1_8, LoginCodecs.FinishedV1_8)
             .From(JavaProtocols.V1_16, LoginCodecs.FinishedV1_16)
             .From(JavaProtocols.V1_19, LoginCodecs.FinishedV1_19)
             .From(JavaProtocols.V1_20_5, LoginCodecs.FinishedV1_20_5)
             .From(JavaProtocols.V1_21_2, LoginCodecs.FinishedV1_19)
-            .From(JavaProtocols.V26_2, LoginCodecs.FinishedV26_2);
+            .From(JavaProtocols.V26_2, LoginCodecs.FinishedV26_2)
+            .From(JavaProtocols.V26_4, LoginCodecs.FinishedV26_4);
     }
 
     /// <summary>766/767 login finished: raw UUID + name + properties + strict-error-handling bool.</summary>
@@ -109,4 +110,40 @@ public static partial class LoginCodecs
                     StrictErrorHandling = strict,
                 };
             });
+
+    /// <summary>The 778 login finished: the 26.2 form (profile + session id) plus the trailing connection-options flags byte.</summary>
+    public static readonly PacketCodec<ClientboundLoginFinishedPacket> FinishedV26_4 =
+        PacketCodec<ClientboundLoginFinishedPacket>.Of(
+            static (ref PacketWriter w, ClientboundLoginFinishedPacket p, PacketCodecContext _) =>
+            {
+                w.WriteUuid(p.Uuid);
+                w.WriteString(p.Username, 16);
+                w.WriteList(p.Properties, static (ref PacketWriter pw, GameProfileProperty prop) =>
+                {
+                    pw.WriteString(prop.Name);
+                    pw.WriteString(prop.Value);
+                    pw.WriteOptional(prop.Signature, static (ref PacketWriter sw, string sig) => sw.WriteString(sig));
+                });
+                w.WriteUuid(p.SessionId ?? Guid.Empty);
+                w.WriteByte(p.Options);
+            },
+            static (ref PacketReader r, PacketCodecContext _) =>
+            {
+                Guid uuid = r.ReadUuid();
+                string name = r.ReadString(16);
+                GameProfileProperty[] props = r.ReadList(static (ref PacketReader pr) =>
+                {
+                    string pname = pr.ReadString();
+                    string pvalue = pr.ReadString();
+                    string? sig = pr.ReadBool() ? pr.ReadString() : null;
+                    return new GameProfileProperty(pname, pvalue, sig);
+                });
+                Guid session = r.ReadUuid();
+                byte options = r.ReadByte();
+                return new ClientboundLoginFinishedPacket(uuid, name, props, session)
+                {
+                    Options = options,
+                };
+            },
+            WireShape.Of("uuid,name,props,session_uuid,options_byte"));
 }

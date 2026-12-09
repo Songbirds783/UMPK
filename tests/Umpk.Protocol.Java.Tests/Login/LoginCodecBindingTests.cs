@@ -1,6 +1,7 @@
 using System.Security.Cryptography;
 using System.Text;
 using Umpk.Protocol.Java.Codecs;
+using Umpk.Protocol.Java.Crypto;
 using Umpk.Protocol.Java.Packets;
 using Umpk.Protocol.Java.Signing;
 using Umpk.Protocol.Java.Tests.Support;
@@ -25,7 +26,7 @@ public class LoginCodecBindingTests
         47, 107, 108, 109, 110, 210, 315, 316, 335, 338, 340, 393, 401, 404,
         477, 480, 485, 490, 498, 573, 575, 578,
         735, 736, 751, 753, 754, 755, 756, 757, 758, 759, 760, 761, 762, 763,
-        764, 765, 766, 767, 768, 769, 770, 771, 772, 773, 774, 775, 776, 777,
+        764, 765, 766, 767, 768, 769, 770, 771, 772, 773, 774, 775, 776, 777, 778,
     ];
 
     /// <summary>The literal table's protocol column, read by <c>AllProtocolTableCoverageTests</c>.</summary>
@@ -42,6 +43,9 @@ public class LoginCodecBindingTests
 
     /// <summary>Protocols spelling the login plugin answer <c>custom_query</c> (1.13-1.20.1).</summary>
     public static TheoryData<int> LegacyAnswerNameProtocols => Subset(static p => p is >= 393 and <= 763);
+
+    /// <summary>Protocols predating the 26.4 XDH handshake, which renamed the clientbound encryption request <c>hello</c> → <c>key</c> and re-typed it.</summary>
+    public static TheoryData<int> RsaHelloProtocols => Subset(static p => p < 778);
 
     // Realistic encryption-request material
 
@@ -71,9 +75,9 @@ public class LoginCodecBindingTests
 
     // clientbound hello (encryption request)
 
-    /// <summary>The authenticate flag exists only from 1.20.5 (protocol 766). Earlier protocols carry three fields, while protocol 766 and later carry four; using the four-field form earlier reads past the end of the encryption request.</summary>
+    /// <summary>The authenticate flag exists only from 1.20.5 (protocol 766). Earlier protocols carry three fields, while protocol 766 and later carry four; using the four-field form earlier reads past the end of the encryption request. Protocol 778 retyped the request as <c>key</c>, so <c>hello</c> stops resolving there entirely (see the XDH tests below).</summary>
     [Theory]
-    [MemberData(nameof(AllProtocols))]
+    [MemberData(nameof(RsaHelloProtocols))]
     public void ServerHello_AuthenticateFlagBoundary_IsProtocol766(int protocol)
     {
         BoundPacketCodec bound = BoundCodec.LoginAt(protocol, PacketFlow.Clientbound, "minecraft:hello");
@@ -84,7 +88,7 @@ public class LoginCodecBindingTests
 
     /// <summary>The resolved codec must read back exactly the frame it wrote, through the live decode entry point that enforces frame-exactness. Any era whose field count disagrees with the bound codec raises here rather than silently returning a mangled packet.</summary>
     [Theory]
-    [MemberData(nameof(AllProtocols))]
+    [MemberData(nameof(RsaHelloProtocols))]
     public void ServerHello_RoundTripsARealisticEncryptionRequest_OnEveryProtocol(int protocol)
     {
         BoundPacketCodec bound = BoundCodec.LoginAt(protocol, PacketFlow.Clientbound, "minecraft:hello");
@@ -100,7 +104,7 @@ public class LoginCodecBindingTests
 
     /// <summary>The 1.20.5 era carries the flag as a real field, so a false value survives the round trip. On older eras omit the flag and therefore decode with authentication enabled.</summary>
     [Theory]
-    [MemberData(nameof(AllProtocols))]
+    [MemberData(nameof(RsaHelloProtocols))]
     public void ServerHello_CarriesTheFlagOnlyWhereVanillaHasIt(int protocol)
     {
         BoundPacketCodec bound = BoundCodec.LoginAt(protocol, PacketFlow.Clientbound, "minecraft:hello");
@@ -460,7 +464,11 @@ public class LoginCodecBindingTests
 
         BoundPacketCodec bound = BoundCodec.LoginAt(protocol, PacketFlow.Clientbound, "minecraft:login_finished");
         byte[] frame = bound.Encode(
-            new ClientboundLoginFinishedPacket(uuid, "Notch", properties, session) { StrictErrorHandling = true });
+            new ClientboundLoginFinishedPacket(uuid, "Notch", properties, session)
+            {
+                StrictErrorHandling = true,
+                Options = protocol >= 778 ? (byte)2 : (byte)0,
+            });
 
         // VarInt(36) + the dashed uuid text, or the raw 16 bytes; then VarInt(5) + "Notch".
         int uuidSize = protocol < 735 ? 1 + 36 : 16;
@@ -471,8 +479,9 @@ public class LoginCodecBindingTests
         int propertiesSize = hasProperties ? 1 + (1 + 8) + (1 + 20) + 1 + (1 + 3) : 0;
         int strictSize = protocol is >= 766 and <= 767 ? 1 : 0;
         int sessionSize = protocol >= 776 ? 16 : 0;
+        int optionsSize = protocol >= 778 ? 1 : 0;
 
-        Assert.Equal(uuidSize + nameSize + propertiesSize + strictSize + sessionSize, frame.Length);
+        Assert.Equal(uuidSize + nameSize + propertiesSize + strictSize + sessionSize + optionsSize, frame.Length);
 
         var decoded = Assert.IsType<ClientboundLoginFinishedPacket>(bound.DecodeFrame(frame));
         Assert.Equal(uuid, decoded.Uuid);
@@ -480,6 +489,7 @@ public class LoginCodecBindingTests
         Assert.Equal(hasProperties ? 1 : 0, decoded.Properties.Count);
         Assert.Equal(protocol >= 776 ? session : null, decoded.SessionId);
         Assert.Equal(strictSize == 1, decoded.StrictErrorHandling);
+        Assert.Equal(protocol >= 778 ? 2 : 0, decoded.Options);
         Assert.Equal(frame, bound.Encode(decoded));
     }
 
@@ -566,17 +576,37 @@ public class LoginCodecBindingTests
 
     // the rest of the family, and the era-free members
 
-    /// <summary>Set-compression has one wire shape across every version that carries it, so it must resolve a codec everywhere rather than only where somebody happened to test. The encryption response has that SAME plain shape everywhere EXCEPT the two 1.19 signing eras. On 759/760 it has an unconditional leading discriminator boolean, then either the plain verify token (true/"left") or a salt+signature pair (false/"right") regardless of whether the login-start carried a profile key. Omitting the discriminator desynchronizes every later byte and closes the connection. Protocol 761 and later revert to the plain shape because the profile key moved out of login-start into chat_session_update at exactly that boundary, so the server can never hold one at KEY time again.</summary>
+    /// <summary>Set-compression has one wire shape across every version that carries it (renamed to <c>setup_compression</c> at 26.4), so it must resolve a codec everywhere rather than only where somebody happened to test. The encryption response has that SAME plain shape everywhere EXCEPT the two 1.19 signing eras (which wrap the token in an Either) and protocol 778, which retyped the packet onto the XDH handshake: length-prefixed X.509 XDH key, then a FIXED 32-byte signature with no length prefix.</summary>
     [Theory]
     [MemberData(nameof(AllProtocols))]
     public void CompressionAndKey_AreBound_OnEveryProtocol(int protocol)
     {
-        BoundPacketCodec compression = BoundCodec.LoginAt(protocol, PacketFlow.Clientbound, "minecraft:login_compression");
+        BoundPacketCodec compression = BoundCodec.LoginAt(
+            protocol, PacketFlow.Clientbound,
+            protocol >= 778 ? "minecraft:setup_compression" : "minecraft:login_compression");
         Assert.Equal([0x80, 0x02], compression.Encode(new ClientboundLoginCompressionPacket(256)));
 
         BoundPacketCodec key = BoundCodec.LoginAt(protocol, PacketFlow.Serverbound, "minecraft:key");
 
-        if (protocol is 759 or 760)
+        if (protocol >= 778)
+        {
+            // 26.4: the XDH response. The DER is a length-prefixed byte array; the signature is exactly
+            // 32 bytes with NO length prefix (vanilla's fixedSizeByteArray(32)), so the frame is 75 bytes.
+            byte[] keyDer = Filled(44, 0x30);
+            byte[] signature = Filled(32, 0x55);
+            byte[] frame = key.Encode(new ServerboundXdhKeyPacket(keyDer, signature));
+            Assert.Equal(1 + 44 + 32, frame.Length);
+
+            var decoded = Assert.IsType<ServerboundXdhKeyPacket>(key.DecodeFrame(frame));
+            Assert.Equal(keyDer, decoded.ClientKeyDer);
+            Assert.Equal(signature, decoded.Signature);
+            Assert.Equal(frame, key.Encode(decoded));
+
+            // A length-prefixed signature (the historical byte-array shape) must NOT decode as 778.
+            byte[] prefixed = [0x2C, .. Filled(44, 0x30), 0x20, .. Filled(32, 0x55)];
+            Assert.Throws<ProtocolViolationException>(() => key.DecodeFrame(prefixed));
+        }
+        else if (protocol is 759 or 760)
         {
             // Plain/"left" branch: no profile key was presented at login-start, so the wire still carries a verify token behind the leading discriminator boolean.
             byte[] plainFrame = key.Encode(new ServerboundKeyPacket([0x11, 0x22], [0x33]));
@@ -669,9 +699,69 @@ public class LoginCodecBindingTests
 
             Assert.Equal(protocol is 759 or 760, eitherWrapped);
             Assert.Equal(
-                eitherWrapped ? "LoginCodecs.KeyV1_19" : "LoginCodecs.Key",
+                eitherWrapped ? "LoginCodecs.KeyV1_19"
+                    : protocol >= 778 ? "LoginCodecs.XdhKeyV26_4"
+                    : "LoginCodecs.Key",
                 identity);
         }
+    }
+
+    // the 26.4 XDH handshake, both directions
+
+    /// <summary>The 778 clientbound <c>key</c>: big-endian salt long, server name (cap 20), length-prefixed X.509 XDH public key, authenticate flag. Only resolves from 778; the RSA-era request answers to <c>hello</c> on every earlier protocol.</summary>
+    [Theory]
+    [InlineData(777)]
+    [InlineData(778)]
+    public void KeyRequest_ResolvesOnlyFrom778(int protocol)
+    {
+        if (protocol < 778)
+        {
+            Assert.False(BoundCodec.LoginEntryAt(protocol, PacketFlow.Clientbound, "minecraft:key").IsImplemented);
+            return;
+        }
+
+        byte[] keyDer = X25519.ToSubjectPublicKeyInfo(X25519.PublicKey(X25519.GeneratePrivateKey()));
+        BoundPacketCodec bound = BoundCodec.LoginAt(778, PacketFlow.Clientbound, "minecraft:key");
+        var packet = new ClientboundKeyPacket(0x0102030405060708L, "server", keyDer, ShouldAuthenticate: true);
+
+        // 8 (salt) + (1 + 6 "server") + (1 + 44 DER) + 1 (flag) = 61.
+        byte[] frame = bound.Encode(packet);
+        Assert.Equal(8 + 7 + 45 + 1, frame.Length);
+        Assert.Equal(0x01, frame[0]); // the salt long's top byte: big-endian.
+        Assert.Equal(0x06, frame[8]); // the server-name length prefix follows the salt.
+
+        var decoded = Assert.IsType<ClientboundKeyPacket>(bound.DecodeFrame(frame));
+        Assert.Equal(0x0102030405060708L, decoded.Salt);
+        Assert.Equal("server", decoded.ServerId);
+        Assert.Equal(keyDer, decoded.PublicKey);
+        Assert.True(decoded.ShouldAuthenticate);
+        Assert.Equal(frame, bound.Encode(decoded));
+    }
+
+    /// <summary>The 778 apply-options carries one flags byte; its acknowledgement options_applied is empty. Both only exist from 778.</summary>
+    [Theory]
+    [InlineData(777)]
+    [InlineData(778)]
+    public void ApplyOptionsAndOptionsApplied_ResolveOnlyFrom778(int protocol)
+    {
+        if (protocol < 778)
+        {
+            Assert.False(BoundCodec.LoginEntryAt(protocol, PacketFlow.Clientbound, "minecraft:apply_options").IsImplemented);
+            Assert.False(BoundCodec.LoginEntryAt(protocol, PacketFlow.Serverbound, "minecraft:options_applied").IsImplemented);
+            return;
+        }
+
+        BoundPacketCodec apply = BoundCodec.LoginAt(778, PacketFlow.Clientbound, "minecraft:apply_options");
+        byte[] frame = apply.Encode(new ClientboundApplyOptionsPacket(ClientboundApplyOptionsPacket.FlagEncryption));
+        Assert.Equal([0x01], frame);
+        var decoded = Assert.IsType<ClientboundApplyOptionsPacket>(apply.DecodeFrame(frame));
+        Assert.True(decoded.IsEncryption);
+        Assert.False(decoded.IsCompression);
+        Assert.Equal(frame, apply.Encode(decoded));
+
+        BoundPacketCodec applied = BoundCodec.LoginAt(778, PacketFlow.Serverbound, "minecraft:options_applied");
+        Assert.Empty(applied.Encode(new ServerboundOptionsAppliedPacket()));
+        Assert.IsType<ServerboundOptionsAppliedPacket>(applied.DecodeFrame([]));
     }
 
     // configuration family: the resource-pack exchange and server links

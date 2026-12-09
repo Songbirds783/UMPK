@@ -22,4 +22,11 @@ public static partial class LoginCodecs
         bindings.Packet(LoginPackets.Clientbound.LoginCompression)
             .From(JavaProtocols.V1_8, LoginCodecs.Compression);
     }
+
+    /// <summary>Adds the 778 <c>setup_compression</c> timeline to the binding table: 26.4 renamed <c>login_compression</c> without touching the wire, so the same codec binds under the new identifier.</summary>
+    internal static void DeclareSetupCompression(PacketBindings bindings)
+    {
+        bindings.Packet(LoginPackets.Clientbound.SetupCompression)
+            .From(JavaProtocols.V26_4, LoginCodecs.Compression);
+    }
 }

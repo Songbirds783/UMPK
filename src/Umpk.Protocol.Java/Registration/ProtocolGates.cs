@@ -44,14 +44,18 @@ internal static class ProtocolGates
 
     private static HashSet<(ProtocolPhase, PacketFlow, Identifier)> BuildCompressionEnablePoints() =>
     [
-        // Set-compression (clientbound login): after this frame every subsequent frame uses the compressed wire format. The read loop must pause here until the consumer enables compression, so the next frame is read with the compressed reader (the transform-enable point). This is the mirror of the terminal-packet phase gate, but for a byte-pipeline transform rather than a phase change.
+        // Set-compression (clientbound login, the pre-26.4 login_compression name): after this frame every subsequent frame uses the compressed wire format. The read loop must pause here until the consumer enables compression, so the next frame is read with the compressed reader (the transform-enable point). This is the mirror of the terminal-packet phase gate, but for a byte-pipeline transform rather than a phase change.
+        // 26.4 (protocol 778) deliberately does NOT gate here: its setup_compression only RECORDS the threshold (vanilla's server arms compression when the login acknowledgement lands, so the finished frame and the acknowledgement itself still travel uncompressed), and the client arms compression from the login_finished options byte instead - see JavaClientLogin's finished handling.
         (ProtocolPhase.Login, PacketFlow.Clientbound, LoginPackets.Clientbound.LoginCompression.Id),
     ];
 
     private static HashSet<(ProtocolPhase, PacketFlow, Identifier)> BuildEncryptionEnablePoints() =>
     [
-        // Encryption-request boundary. Client role: the clientbound login hello (encryption request) is the frame after which the client sends its key response and enables encryption. Server role: the serverbound key response is the frame after which the server enables encryption. In both cases the read loop must park here until the consumer calls EnableEncryption, so the peer's subsequent encrypted bytes are not appended to the read buffer undecrypted. The server also enables encryption immediately after validating the key and before reading another frame.
+        // Encryption-request boundary (pre-26.4): the clientbound login hello (encryption request) is the frame after which the client sends its key response and enables encryption, and the serverbound key response is the frame after which the server enables it. In both cases the read loop must park here until the consumer calls EnableEncryption, so the peer's subsequent encrypted bytes are not appended to the read buffer undecrypted.
         (ProtocolPhase.Login, PacketFlow.Clientbound, LoginPackets.Clientbound.Hello.Id),
         (ProtocolPhase.Login, PacketFlow.Serverbound, LoginPackets.Serverbound.Key.Id),
+
+        // 26.4 (protocol 778) encryption boundary: apply_options. The clientbound key packet is NOT a gate — between it and apply_options the traffic stays PLAIN (the client proves the session keys by signing, then the server confirms with apply_options). The read loop parks at apply_options until the consumer answers options_applied (still plain) and enables encryption.
+        (ProtocolPhase.Login, PacketFlow.Clientbound, LoginPackets.Clientbound.ApplyOptions.Id),
     ];
 }

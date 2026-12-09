@@ -140,18 +140,32 @@ public static class JavaClientLogin
     {
         PhaseRegistry loginIn = descriptor.GetRegistry(ProtocolPhase.Login, PacketFlow.Clientbound);
         int helloId = WireIdOf(loginIn, Identifier.Minecraft("hello"));
+        int keyRequestId = WireIdOf(loginIn, Identifier.Minecraft("key"));
         int customQueryId = WireIdOf(loginIn, Identifier.Minecraft("custom_query"));
         int compressionId = WireIdOf(loginIn, Identifier.Minecraft("login_compression"));
+        int setupCompressionId = WireIdOf(loginIn, Identifier.Minecraft("setup_compression"));
+        int applyOptionsId = WireIdOf(loginIn, Identifier.Minecraft("apply_options"));
         int finishedId = WireIdOf(loginIn, Identifier.Minecraft("login_finished"));
         int disconnectId = WireIdOf(loginIn, Identifier.Minecraft("login_disconnect"));
         int cookieRequestId = WireIdOf(loginIn, Identifier.Minecraft("cookie_request"));
 
         bool isAuthenticated = false;
+        SessionCrypto.SessionKeys? xdhSession = null;
+        int? setupCompressionThreshold = null;
         await foreach (InboundFrame frame in connection.ReceiveFramesAsync(ct).ConfigureAwait(false))
         {
             if (frame.WireId == helloId && helloId >= 0)
                 isAuthenticated = await HandleEncryptionRequestAsync(connection, descriptor, loginIn, options, frame.CopyPayload(), ct)
                     .ConfigureAwait(false);
+
+            else if (frame.WireId == keyRequestId && keyRequestId >= 0)
+            {
+                // 26.4 (protocol 778): the encryption request under its new name and XDH wire form. The session
+                // keys derived here are consumed later, at apply_options, when the encryption pipeline arms.
+                xdhSession = await HandleKeyRequestAsync(connection, descriptor, loginIn, options, frame.CopyPayload(), ct)
+                    .ConfigureAwait(false);
+                isAuthenticated = xdhSession is not null && xdhSession.AuthenticationRequested;
+            }
 
             else if (frame.WireId == compressionId && compressionId >= 0)
             {
@@ -159,6 +173,22 @@ public static class JavaClientLogin
                 if (threshold >= 0)
                     connection.EnableCompression(threshold);
 
+            }
+            else if (frame.WireId == setupCompressionId && setupCompressionId >= 0)
+            {
+                // 26.4 renamed login_compression to setup_compression but CHANGED the semantics: vanilla only
+                // records the threshold here (the frame may already be encrypted) and arms compression at the
+                // login acknowledgement, so the finished frame and the acknowledgement itself still travel
+                // uncompressed. Arming here would make the client inflate the UNCOMPRESSED login_finished and
+                // fail with a bogus zlib method - arm at login_finished instead (the options byte re-confirms).
+                int threshold = ReadFirstVarInt(frame.Payload);
+                setupCompressionThreshold = threshold >= 0 ? threshold : null;
+
+            }
+            else if (frame.WireId == applyOptionsId && applyOptionsId >= 0)
+            {
+                await HandleApplyOptionsAsync(connection, descriptor, frame.CopyPayload(), xdhSession, ct)
+                    .ConfigureAwait(false);
             }
             else if (frame.WireId == customQueryId && customQueryId >= 0)
             {
@@ -186,6 +216,25 @@ public static class JavaClientLogin
                 var finished = (ClientboundLoginFinishedPacket)DecodeRequired(
                     connection, entry, frame.Payload, BindingContext(connection));
 
+                // 26.4 compression semantics, mirrored from vanilla's client
+                // (ClientHandshakePacketListenerImpl.applyConnectionOptions): the finished packet's options
+                // byte re-confirms compression, whose threshold setup_compression merely recorded. Vanilla
+                // arms INBOUND decompression BEFORE the acknowledgement leaves, so the first configuration
+                // frame - which the server emits with its compression envelope armed at acknowledgement
+                // processing - can never race our arm; OUTBOUND compression goes up after the ack is out,
+                // because the server still decodes the acknowledgement uncompressed. The arms are not gated
+                // on the configuration phase: only 778+ carry setup_compression and the options byte, and
+                // every such protocol runs a configuration phase in production, while a login-only harness
+                // descriptor (no configuration packets registered) must still arm to mirror the wire.
+                if ((finished.Options & ClientboundApplyOptionsPacket.FlagCompression) != 0)
+                {
+                    if (setupCompressionThreshold is not int threshold)
+                        throw new ProtocolViolationException(
+                            "login_finished requests compression without a prior setup_compression threshold.");
+
+                    connection.EnableInboundCompression(threshold);
+                }
+
                 if (hasConfigPhase)
                 {
                     // Acknowledge login, entering configuration (terminal packet).
@@ -199,6 +248,9 @@ public static class JavaClientLogin
                     InstallPlayRegistries(connection, options.PlayRegistries);
                     connection.SetPhase(ProtocolPhase.Play);
                 }
+
+                if ((finished.Options & ClientboundApplyOptionsPacket.FlagCompression) != 0)
+                    connection.EnableOutboundCompression(setupCompressionThreshold!.Value);
 
                 return new LoginResult(finished.Uuid, finished.Username,
                     hasConfigPhase ? ProtocolPhase.Configuration : ProtocolPhase.Play)
@@ -263,6 +315,72 @@ public static class JavaClientLogin
         // Vanilla enables encryption immediately after sending the key response, before the next read.
         connection.EnableEncryption(sharedSecret);
         return hello.ShouldAuthenticate;
+    }
+
+    /// <summary>
+    /// Handles the 26.4 (protocol 778) encryption request (<c>minecraft:key</c>): generates an X25519 keypair, agrees the shared secret with the server's key, runs the HKDF key schedule, joins the Mojang session with the era's base32 join digest when requested, and answers with the client's public key plus the 32-byte integrity signature. Encryption does NOT arm here — the traffic between this frame and <c>apply_options</c> stays plain, and the session keys ride in the returned value until <see cref="HandleApplyOptionsAsync"/> consumes them.
+    /// </summary>
+    private static async Task<SessionCrypto.SessionKeys> HandleKeyRequestAsync(
+        JavaConnection connection, ProtocolDescriptor descriptor, PhaseRegistry loginIn,
+        JavaLoginOptions options, ReadOnlyMemory<byte> payload, CancellationToken ct)
+    {
+        if (!loginIn.TryGetInbound(WireIdOf(loginIn, Identifier.Minecraft("key")), out BoundPacketCodec entry) || !entry.IsImplemented)
+            throw new ProtocolViolationException("26.4 key (encryption request) has no implemented codec.");
+
+        var keyRequest = (ClientboundKeyPacket)DecodeRequired(
+            connection, entry, payload.Span, BindingContext(connection), suppressEvidence: true);
+
+        if (keyRequest.ShouldAuthenticate && (options.Authenticator is null || options.Credentials is null))
+            throw new ProtocolViolationException(
+                "Server requested session authentication but no session authenticator or credentials were configured (online mode required).");
+
+        // X25519 key agreement, then the full HKDF/HMAC key schedule. The digests cover the DER bytes
+        // exactly as they travel on the wire, so the client signs with the same DER it sends.
+        byte[] clientPrivateKey = X25519.GeneratePrivateKey();
+        byte[] clientKeyDer = X25519.ToSubjectPublicKeyInfo(X25519.PublicKey(clientPrivateKey));
+        byte[] serverKeyRaw = X25519.FromSubjectPublicKeyInfo(keyRequest.PublicKey);
+        byte[] sharedSecret = X25519.SharedSecret(clientPrivateKey, serverKeyRaw);
+
+        SessionCrypto.SessionKeys session = SessionCrypto.DeriveSessionKeys(
+            descriptor.Version.Protocol, keyRequest.Salt, keyRequest.ShouldAuthenticate,
+            keyRequest.ServerId, keyRequest.PublicKey, options.Username, clientKeyDer, sharedSecret);
+
+        if (keyRequest.ShouldAuthenticate)
+            await options.Authenticator!.JoinServerAsync(session.SessionServerId, options.Credentials!, ct)
+                .ConfigureAwait(false);
+
+        await SendAsync(connection, descriptor, ProtocolPhase.Login,
+            new ServerboundXdhKeyPacket(clientKeyDer, session.IntegrityDigest), ct)
+            .ConfigureAwait(false);
+
+        return session;
+    }
+
+    /// <summary>Handles the 26.4 <c>apply_options</c> frame: answers <c>options_applied</c> in the clear, then arms the 778 per-direction AES ciphers when the flags carry the encryption bit. The read loop is parked at this frame boundary until <see cref="JavaConnection.EnableEncryption(System.ReadOnlySpan{byte},System.ReadOnlySpan{byte},System.ReadOnlySpan{byte},System.ReadOnlySpan{byte})"/> releases it, so the peer's encrypted bytes are never appended undecrypted.</summary>
+    private static async Task HandleApplyOptionsAsync(
+        JavaConnection connection, ProtocolDescriptor descriptor,
+        ReadOnlyMemory<byte> payload, SessionCrypto.SessionKeys? session, CancellationToken ct)
+    {
+        if (session is null)
+            throw new ProtocolViolationException("apply_options arrived before the 26.4 key exchange.");
+
+        if (payload.IsEmpty)
+            throw new ProtocolViolationException("apply_options is missing its options byte.");
+
+        byte flags = payload.Span[0];
+
+        // Vanilla's flow, mirrored from ClientHandshakePacketListenerImpl.applyConnectionOptions:
+        // inbound ciphers go up FIRST, then the answer leaves PLAIN (the server decodes it before arming
+        // its own ciphers), then the outbound ciphers go up. The inbound-first order removes the race where
+        // the peer's post-answer frames arrive before our own arm takes effect.
+        if ((flags & ClientboundApplyOptionsPacket.FlagEncryption) != 0)
+            connection.EnableInboundEncryption(session.ServerToClientKey, session.ServerToClientIv);
+
+        await SendAsync(connection, descriptor, ProtocolPhase.Login, new ServerboundOptionsAppliedPacket(), ct)
+            .ConfigureAwait(false);
+
+        if ((flags & ClientboundApplyOptionsPacket.FlagEncryption) != 0)
+            connection.EnableOutboundEncryption(session.ClientToServerKey, session.ClientToServerIv);
     }
 
     /// <summary>Builds the encryption response, choosing which of vanilla's two arms to fill in. The signed challenge is built only when the protocol's <c>key</c> packet actually HAS a second arm - the 1.19/1.19.1 Either shape, per <c>LoginCodecs.KeyPacketIsEitherWrapped</c>, which is the same era condition that binds <c>LoginCodecs.KeyV1_19</c> - and only when a profile key was presented at login-start, which is what makes the server demand it.</summary>

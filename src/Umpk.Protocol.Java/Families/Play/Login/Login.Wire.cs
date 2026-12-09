@@ -22,6 +22,10 @@ public static partial class JoinGameCodecs
     /// <summary>26.2-era JoinGame (adds a trailing online-mode boolean).</summary>
     public static readonly PacketCodec<ClientboundLoginPacket> V26_2 = Create(JoinGameWire.Modern with { HasOnlineMode = true });
 
+    /// <summary>26.4-era JoinGame (26.2 plus the spawn-info block dropping seed and is-debug).</summary>
+    public static readonly PacketCodec<ClientboundLoginPacket> V26_4 =
+        Create(JoinGameWire.Modern with { HasOnlineMode = true, OmitSeedAndIsDebug = true });
+
     /// <summary>393-404 (1.13-1.13.2) JoinGame. The 1.9-1.13 flat shape: it matches the 1.8 layout except the dimension is a full <c>i32</c> (1.8 wrote it as a byte). Fields: int playerId; u8 gameMode (0x8 = hardcore); i32 dimension; u8 difficulty; u8 maxPlayers; string(16) levelType; bool reducedDebugInfo. 1.14 dropped difficulty and added a view-distance VarInt, so this cannot reuse V1_14.</summary>
     public static readonly PacketCodec<ClientboundLoginPacket> V1_9_1 =
         PacketCodec<ClientboundLoginPacket>.Of(
@@ -84,7 +88,7 @@ public static partial class JoinGameCodecs
         }
 
         WriteModernJoinHeader(ref w, p);
-        CommonSpawnInfoCodec.Write(ref w, p.SpawnInfo, CommonSpawnInfoWire.V1_21_2);
+        CommonSpawnInfoCodec.Write(ref w, p.SpawnInfo, wire.SpawnInfoWire());
         if (wire.HasOnlineMode)
             w.WriteBool(p.OnlineMode);
 
@@ -136,7 +140,7 @@ public static partial class JoinGameCodecs
         }
 
         ModernJoinHeader header = ReadModernJoinHeader(ref r);
-        CommonPlayerSpawnInfo spawnInfo = CommonSpawnInfoCodec.Read(ref r, CommonSpawnInfoWire.V1_21_2);
+        CommonPlayerSpawnInfo spawnInfo = CommonSpawnInfoCodec.Read(ref r, wire.SpawnInfoWire());
         bool onlineMode = wire.HasOnlineMode && r.ReadBool();
         bool enforcesSecureChat = r.ReadBool();
         return new ClientboundLoginPacket(
@@ -148,7 +152,7 @@ public static partial class JoinGameCodecs
     /// <summary>Adds this packet's timelines to the binding table.</summary>
     internal static void DeclareLogin(PacketBindings bindings)
     {
-        // join-game The dimension field is the one wire delta across the 1.9 range: an i8 on 1.9.0 (protocol 107, byte-identical to 1.8) and widened to an i32 from 1.9.1 onward - the same int-dimension shape 1.13 uses. 1.16-1.20.1 carry the RegistryAccess NBT blob in this first packet (1.20 adds a trailing portal-cooldown VarInt); 1.20.2 moves registry sync into the configuration phase. 1.21.2's spawn-info tail is wire-shared with 1.21.5. 26.1/26.2 take their own wire deltas.
+        // join-game The dimension field is the one wire delta across the 1.9 range: an i8 on 1.9.0 (protocol 107, byte-identical to 1.8) and widened to an i32 from 1.9.1 onward - the same int-dimension shape 1.13 uses. 1.16-1.20.1 carry the RegistryAccess NBT blob in this first packet (1.20 adds a trailing portal-cooldown VarInt); 1.20.2 moves registry sync into the configuration phase. 1.21.2's spawn-info tail is wire-shared with 1.21.5. 26.1/26.2 take their own wire deltas; 26.4 drops the seed and is-debug fields from the shared spawn-info block.
         bindings.Packet(PlayPackets.Clientbound.Login)
             .From(JavaProtocols.V1_8, JoinGameCodecs.V1_8)
             .From(JavaProtocols.V1_9_1, JoinGameCodecs.V1_9_1)
@@ -163,7 +167,8 @@ public static partial class JoinGameCodecs
             .From(JavaProtocols.V1_20_5, JoinGameCodecs.V1_20_5)
             .From(JavaProtocols.V1_21_2, JoinGameCodecs.V1_21_2)
             .From(JavaProtocols.V26_1, JoinGameCodecs.V26_1)
-            .From(JavaProtocols.V26_2, JoinGameCodecs.V26_2);
+            .From(JavaProtocols.V26_2, JoinGameCodecs.V26_2)
+            .From(JavaProtocols.V26_4, JoinGameCodecs.V26_4);
     }
 
     /// <summary>759/760/761/762 (1.19-1.19.4): no trailing portal cooldown.</summary>
@@ -496,7 +501,8 @@ public static partial class JoinGameCodecs
 /// <summary>Per-era layout flags for JoinGame, resolved at codec construction.</summary>
 /// <param name="Legacy">True for the 1.8 flat shape (no CommonPlayerSpawnInfo, no dimension list).</param>
 /// <param name="HasOnlineMode">True for the 26.2 (V26_2) trailing online-mode boolean.</param>
-public readonly record struct JoinGameWire(bool Legacy, bool HasOnlineMode)
+/// <param name="OmitSeedAndIsDebug">True for 26.4 (V26_4), where the spawn-info block drops the seed long and the is-debug bool.</param>
+public readonly record struct JoinGameWire(bool Legacy, bool HasOnlineMode, bool OmitSeedAndIsDebug = false)
 {
     /// <summary>The 1.8 flat JoinGame layout.</summary>
     public static JoinGameWire Legacy1_8 => new(Legacy: true, HasOnlineMode: false);
@@ -504,8 +510,12 @@ public readonly record struct JoinGameWire(bool Legacy, bool HasOnlineMode)
     /// <summary>The modern CommonPlayerSpawnInfo layout (1.20.6+ without the online-mode flag).</summary>
     public static JoinGameWire Modern => new(Legacy: false, HasOnlineMode: false);
 
+    /// <summary>The shared spawn-info wire shape this JoinGame era reads and writes.</summary>
+    internal CommonSpawnInfoWire SpawnInfoWire() =>
+        CommonSpawnInfoWire.V1_21_2 with { OmitSeedAndIsDebug = OmitSeedAndIsDebug };
+
     /// <inheritdoc />
-    public override string ToString() => $"legacy={(Legacy ? 1 : 0)},onlinemode={(HasOnlineMode ? 1 : 0)}";
+    public override string ToString() => $"legacy={(Legacy ? 1 : 0)},onlinemode={(HasOnlineMode ? 1 : 0)},omitseeddebug={(OmitSeedAndIsDebug ? 1 : 0)}";
 }
 
 /// <summary>

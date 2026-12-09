@@ -51,7 +51,7 @@ public sealed class ProtocolDescriptor
     public bool IsCompressionEnablePoint(ProtocolPhase phase, PacketFlow flow, int wireId) =>
         _compressionEnablePoints.Contains((phase, flow, wireId));
 
-    /// <summary>Reports whether a decoded frame is the encryption-request frame (client role: the clientbound encryption request <c>hello</c>; server role: the serverbound <c>key</c> response), after which the peer's bytes are AES-CFB8 encrypted. The connection pauses inbound reading at this frame boundary until the consumer enables encryption via <see cref="JavaConnection.EnableEncryption"/>, so post-handshake bytes are not appended to the read buffer undecrypted (mirror of the set-compression pause).</summary>
+    /// <summary>Reports whether a decoded frame is the encryption-request frame (client role: the clientbound encryption request <c>hello</c>; server role: the serverbound <c>key</c> response), after which the peer's bytes are AES-CFB8 encrypted. The connection pauses inbound reading at this frame boundary until the consumer enables encryption via <see cref="JavaConnection.EnableEncryption(ReadOnlySpan{byte})"/>, so post-handshake bytes are not appended to the read buffer undecrypted (mirror of the set-compression pause).</summary>
     public bool IsEncryptionEnablePoint(ProtocolPhase phase, PacketFlow flow, int wireId) =>
         _encryptionEnablePoints.Contains((phase, flow, wireId));
 }
