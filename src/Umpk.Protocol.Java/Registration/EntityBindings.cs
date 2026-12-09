@@ -14,6 +14,7 @@ internal static class EntityBindings
         EntityEffectCodecs.DeclareUpdateMobEffect(bindings);
         EntityEquipmentCodecs.DeclareSetEquipment(bindings);
         EntityEquipmentCodecs.DeclareUpdateAttributes(bindings);
+        EntityMoveCodecs.DeclareAddEntityMotion(bindings);
         EntityMoveCodecs.DeclareEntity(bindings);
         EntityMoveCodecs.DeclareEntityPositionSync(bindings);
         EntityMoveCodecs.DeclareMoveEntityPos(bindings);

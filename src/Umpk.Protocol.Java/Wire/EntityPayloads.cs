@@ -21,7 +21,8 @@ public abstract record EntityPositionPath
 
     /// <summary>A stepped destination: timed position knots.</summary>
     /// <param name="Steps">The knots, in wire order.</param>
-    public sealed record Stepped(IReadOnlyList<PositionPathStep> Steps) : EntityPositionPath;
+    /// <param name="StartImmediately">26.4 (778) only: whether the path begins executing on the sync tick rather than one tick later. Always false on 26.3, where the wire has no flag.</param>
+    public sealed record Stepped(IReadOnlyList<PositionPathStep> Steps, bool StartImmediately = false) : EntityPositionPath;
 }
 
 /// <summary>One 26.3+ position-path knot: an absolute position reached after a tick offset.</summary>

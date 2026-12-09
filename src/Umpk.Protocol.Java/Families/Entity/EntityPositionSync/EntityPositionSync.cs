@@ -23,4 +23,7 @@ public sealed record ClientboundEntityPositionSyncPacket(int EntityId, PositionM
 
     /// <summary>The 26.3+ position path. Null on older eras, which carry a single position/move/rotation instead.</summary>
     public EntityPositionPath? Path { get; init; }
+
+    /// <summary>The head yaw float 26.4 (protocol 778) added before the on-ground bool. Zero on earlier eras, which carry no head-yaw field.</summary>
+    public float YHeadRot { get; init; }
 }

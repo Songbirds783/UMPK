@@ -137,9 +137,10 @@ internal static class EntityCodecShared
     private static Vec3d ReadPathVec3(ref PacketReader r) =>
         new(r.ReadDouble(), r.ReadDouble(), r.ReadDouble());
 
-    /// <summary>Writes the 26.3+ stepped relative-move deltas shared by the move packets: a VarInt properties word (step count in bits 1+, on-ground in bit 0), then bare three shorts for zero steps or one VarInt tick delay plus three shorts per step.</summary>
+    /// <summary>Writes the 26.3+ stepped relative-move deltas shared by the move packets: a VarInt properties word (step count in bits 1+, on-ground in bit 0), then bare three shorts for zero steps or — from 26.4 (778) — a start-immediately flag plus one VarInt tick delay and three shorts per step. 26.3 (777) omits the flag.</summary>
     internal static void WriteSteppedDeltas(
-        ref PacketWriter w, IReadOnlyList<EntityMoveStep> steps, short dx, short dy, short dz, bool onGround)
+        ref PacketWriter w, IReadOnlyList<EntityMoveStep> steps, short dx, short dy, short dz, bool onGround,
+        bool startImmediately = false, bool wire26_4 = false)
     {
         w.WriteVarInt((steps.Count << 1) | (onGround ? 1 : 0));
         if (steps.Count == 0)
@@ -147,21 +148,25 @@ internal static class EntityCodecShared
             w.WriteShort(dx);
             w.WriteShort(dy);
             w.WriteShort(dz);
+            return;
         }
-        else
-            foreach (EntityMoveStep step in steps)
-            {
-                w.WriteVarInt(step.Ticks);
-                w.WriteShort(step.DeltaX);
-                w.WriteShort(step.DeltaY);
-                w.WriteShort(step.DeltaZ);
-            }
+
+        if (wire26_4)
+            w.WriteBool(startImmediately);
+
+        foreach (EntityMoveStep step in steps)
+        {
+            w.WriteVarInt(step.Ticks);
+            w.WriteShort(step.DeltaX);
+            w.WriteShort(step.DeltaY);
+            w.WriteShort(step.DeltaZ);
+        }
     }
 
-    /// <summary>Reads the 26.3+ stepped relative-move deltas, returning the steps plus the legacy mirror (the bare shorts for zero steps, the first step's deltas otherwise) and the properties on-ground bit.</summary>
+    /// <summary>Reads the 26.3+ stepped relative-move deltas, returning the steps plus the legacy mirror (the bare shorts for zero steps, the first step's deltas otherwise), the properties on-ground bit, and the 26.4 start-immediately flag (false on zero-step frames and on 26.3, where the wire has no flag).</summary>
     /// <exception cref="ProtocolViolationException">The step count is implausible for the remaining payload.</exception>
-    internal static (IReadOnlyList<EntityMoveStep> Steps, short Dx, short Dy, short Dz, bool OnGround) ReadSteppedDeltas(
-        ref PacketReader r)
+    internal static (IReadOnlyList<EntityMoveStep> Steps, short Dx, short Dy, short Dz, bool OnGround, bool StartImmediately) ReadSteppedDeltas(
+        ref PacketReader r, bool wire26_4 = false)
     {
         int properties = r.ReadVarInt();
         int stepCount = properties >> 1;
@@ -171,17 +176,18 @@ internal static class EntityCodecShared
                 $"26.3 stepped-delta step count {stepCount} is implausible for {r.Remaining} remaining byte(s).");
 
         if (stepCount == 0)
-            return ([], r.ReadShort(), r.ReadShort(), r.ReadShort(), onGround);
+            return ([], r.ReadShort(), r.ReadShort(), r.ReadShort(), onGround, false);
 
+        bool startImmediately = wire26_4 && r.ReadBool();
         var steps = new EntityMoveStep[stepCount];
         for (int i = 0; i < stepCount; i++)
             steps[i] = new EntityMoveStep(r.ReadVarInt(), r.ReadShort(), r.ReadShort(), r.ReadShort());
 
-        return (steps, steps[0].DeltaX, steps[0].DeltaY, steps[0].DeltaZ, onGround);
+        return (steps, steps[0].DeltaX, steps[0].DeltaY, steps[0].DeltaZ, onGround, startImmediately);
     }
 
-    /// <summary>Writes a 26.3+ entity position path: a VarInt type ordinal (0 linear, 1 stepped), then three doubles for a linear destination or a VarInt knot count and three doubles plus a VarInt tick offset per stepped knot.</summary>
-    internal static void WritePositionPath(ref PacketWriter w, EntityPositionPath path)
+    /// <summary>Writes a 26.3+ entity position path: a VarInt type ordinal (0 linear, 1 stepped), then three doubles for a linear destination or a VarInt knot count and three doubles plus a VarInt tick offset per stepped knot. From 26.4 (778) a stepped path also closes with a start-immediately flag byte (PositionPath.Stepped's composite carries the flag after the knot list).</summary>
+    internal static void WritePositionPath(ref PacketWriter w, EntityPositionPath path, bool wire26_4 = false)
     {
         ArgumentNullException.ThrowIfNull(path);
         switch (path)
@@ -204,6 +210,9 @@ internal static class EntityCodecShared
                     w.WriteVarInt(step.TickOffset);
                 }
 
+                if (wire26_4)
+                    w.WriteBool(stepped.StartImmediately);
+
                 break;
 
             default:
@@ -212,9 +221,9 @@ internal static class EntityCodecShared
         }
     }
 
-    /// <summary>Reads a 26.3+ entity position path.</summary>
+    /// <summary>Reads a 26.3+ entity position path. From 26.4 (778) a stepped path closes with a start-immediately flag byte.</summary>
     /// <exception cref="ProtocolViolationException">The type ordinal is not a known position-path form.</exception>
-    internal static EntityPositionPath ReadPositionPath(ref PacketReader r)
+    internal static EntityPositionPath ReadPositionPath(ref PacketReader r, bool wire26_4 = false)
     {
         int type = r.ReadVarInt();
         switch (type)
@@ -236,7 +245,8 @@ internal static class EntityCodecShared
                         steps[i] = new PositionPathStep(position, r.ReadVarInt());
                     }
 
-                    return new EntityPositionPath.Stepped(steps);
+                    bool startImmediately = wire26_4 && r.ReadBool();
+                    return new EntityPositionPath.Stepped(steps, startImmediately);
                 }
 
             default:

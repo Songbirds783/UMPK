@@ -47,14 +47,34 @@ internal static partial class EntityMoveCodecs
             static (ref PacketReader r, PacketCodecContext _) =>
             {
                 int id = r.ReadVarInt();
-                (IReadOnlyList<EntityMoveStep> steps, short dx, short dy, short dz, bool onGround) =
-                    ReadSteppedDeltas(ref r);
-                return new ClientboundMoveEntityPosPacket(id, dx, dy, dz, onGround)
+                var decoded = ReadSteppedDeltas(ref r);
+                return new ClientboundMoveEntityPosPacket(id, decoded.Dx, decoded.Dy, decoded.Dz, decoded.OnGround)
                 {
-                    Steps = steps,
+                    Steps = decoded.Steps,
                 };
             },
             WireShape.Of("varint,varint,varint*(varint,short,short,short)"));
+
+    /// <summary>26.4 relative move (protocol 778): as 26.3 but stepped frames open with a start-immediately flag byte (VecDelta.Stepped's <c>startImmediately</c>); zero-step frames stay three bare shorts.</summary>
+    public static readonly PacketCodec<ClientboundMoveEntityPosPacket> MoveEntityPosV26_4 =
+        PacketCodec<ClientboundMoveEntityPosPacket>.Of(
+            static (ref PacketWriter w, ClientboundMoveEntityPosPacket p, PacketCodecContext _) =>
+            {
+                w.WriteVarInt(p.EntityId);
+                WriteSteppedDeltas(ref w, p.Steps, p.DeltaX, p.DeltaY, p.DeltaZ, p.OnGround, p.StartImmediately, wire26_4: true);
+            },
+            static (ref PacketReader r, PacketCodecContext _) =>
+            {
+                int id = r.ReadVarInt();
+                (IReadOnlyList<EntityMoveStep> steps, short dx, short dy, short dz, bool onGround, bool startImmediately) =
+                    ReadSteppedDeltas(ref r, wire26_4: true);
+                return new ClientboundMoveEntityPosPacket(id, dx, dy, dz, onGround)
+                {
+                    Steps = steps,
+                    StartImmediately = startImmediately,
+                };
+            },
+            WireShape.Of("varint,varint,bool?,varint*(varint,short,short,short)"));
 
     /// <summary>Adds this packet's timelines to the binding table.</summary>
     internal static void DeclareMoveEntityPos(PacketBindings bindings)
@@ -63,6 +83,7 @@ internal static partial class EntityMoveCodecs
             .From(JavaProtocols.V1_8, EntityMoveCodecs.MoveEntityPosV1_8)
             .From(JavaProtocols.V1_9, EntityMoveCodecs.MoveEntityPosV1_9)
             .From(JavaProtocols.V26_3, EntityMoveCodecs.MoveEntityPosV26_3)
+            .From(JavaProtocols.V26_4, EntityMoveCodecs.MoveEntityPosV26_4)
             .AliasedAs(Identifier.Minecraft("move_entity_position"));
     }
 }

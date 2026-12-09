@@ -53,16 +53,40 @@ internal static partial class EntityMoveCodecs
             static (ref PacketReader r, PacketCodecContext _) =>
             {
                 int id = r.ReadVarInt();
-                (IReadOnlyList<EntityMoveStep> steps, short dx, short dy, short dz, bool onGround) =
-                    ReadSteppedDeltas(ref r);
+                var decoded = ReadSteppedDeltas(ref r);
+                float yaw = r.ReadAngle();
+                float pitch = r.ReadAngle();
+                return new ClientboundMoveEntityPosRotPacket(id, decoded.Dx, decoded.Dy, decoded.Dz, yaw, pitch, decoded.OnGround)
+                {
+                    Steps = decoded.Steps,
+                };
+            },
+            WireShape.Of("varint,varint,varint*(varint,short,short,short),angle,angle"));
+
+    /// <summary>26.4 relative move + rotation (protocol 778): as 26.3 but stepped frames open with a start-immediately flag byte (VecDelta.Stepped's <c>startImmediately</c>); zero-step frames stay three bare shorts.</summary>
+    public static readonly PacketCodec<ClientboundMoveEntityPosRotPacket> MoveEntityPosRotV26_4 =
+        PacketCodec<ClientboundMoveEntityPosRotPacket>.Of(
+            static (ref PacketWriter w, ClientboundMoveEntityPosRotPacket p, PacketCodecContext _) =>
+            {
+                w.WriteVarInt(p.EntityId);
+                WriteSteppedDeltas(ref w, p.Steps, p.DeltaX, p.DeltaY, p.DeltaZ, p.OnGround, p.StartImmediately, wire26_4: true);
+                w.WriteAngle(p.Yaw);
+                w.WriteAngle(p.Pitch);
+            },
+            static (ref PacketReader r, PacketCodecContext _) =>
+            {
+                int id = r.ReadVarInt();
+                (IReadOnlyList<EntityMoveStep> steps, short dx, short dy, short dz, bool onGround, bool startImmediately) =
+                    ReadSteppedDeltas(ref r, wire26_4: true);
                 float yaw = r.ReadAngle();
                 float pitch = r.ReadAngle();
                 return new ClientboundMoveEntityPosRotPacket(id, dx, dy, dz, yaw, pitch, onGround)
                 {
                     Steps = steps,
+                    StartImmediately = startImmediately,
                 };
             },
-            WireShape.Of("varint,varint,varint*(varint,short,short,short),angle,angle"));
+            WireShape.Of("varint,varint,bool?,varint*(varint,short,short,short),angle,angle"));
 
     /// <summary>Adds this packet's timelines to the binding table.</summary>
     internal static void DeclareMoveEntityPosRot(PacketBindings bindings)
@@ -71,6 +95,7 @@ internal static partial class EntityMoveCodecs
             .From(JavaProtocols.V1_8, EntityMoveCodecs.MoveEntityPosRotV1_8)
             .From(JavaProtocols.V1_9, EntityMoveCodecs.MoveEntityPosRotV1_9)
             .From(JavaProtocols.V26_3, EntityMoveCodecs.MoveEntityPosRotV26_3)
+            .From(JavaProtocols.V26_4, EntityMoveCodecs.MoveEntityPosRotV26_4)
             .AliasedAs(Identifier.Minecraft("move_entity_position_rotation"));
     }
 }
