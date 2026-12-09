@@ -2,6 +2,10 @@
 
 This file records notable changes to UMPK.
 
+## 0.9.0-beta.7.5.6 - 2026-12-09
+
+- The entity collider catalog covers 26.4's frostbite: the new ranged zombie registers sized(0.6F, 1.95F) and inherits Zombie's 0.49x0.98 BABY_DIMENSIONS and LivingEntity push without its own canBeCollidedWith or sanitizeScale overrides (26.4-decompiled EntityTypes.java / Frostbite.java / Zombie.java), so the physics table gains the same box the zombie already carries. The physics test count moves 306→307, and the count baseline is recalibrated for the tests the 7.5.5 bump commit added after its baseline was written (game 488→489, protocol 4779→4782, conformance 890→891).
+
 ## 0.9.0-beta.7.5.5 - 2026-12-09
 
 - Support Minecraft 26.4 (protocol 778) end to end: the dataset grows the 51st protocol (version "26.4", client jar mapped through the layout oracle), and the descriptor carries the new era along with its component, particle, and argument-type tables. Every checked packet was verified against the 26.4 decompiled client, and the oracle-unchecked ones (disconnect, ping, custom_payload, store_cookie, award_stats, boss_event, bundle, game_rule_values, move_vehicle, chat_session_update, command_suggestion, debug_subscription_request) were confirmed unchanged from 26.3 by direct decompile comparison.
