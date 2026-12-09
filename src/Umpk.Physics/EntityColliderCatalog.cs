@@ -57,7 +57,7 @@ public readonly struct EntityColliderInfo(
     }
 }
 
-/// <summary>Hand-curated entity bounding-box sizes and collision behavior, transcribed from the vanilla 26.3 client sources (<c>net.minecraft.world.entity.EntityTypes</c> builder calls plus the <c>canBeCollidedWith</c>/<c>aiStep</c> overrides).
+/// <summary>Hand-curated entity bounding-box sizes and collision behavior, transcribed from the vanilla client sources — the 26.3 baseline plus 26.4's frostbite (<c>net.minecraft.world.entity.EntityTypes</c> builder calls plus the <c>canBeCollidedWith</c>/<c>aiStep</c> overrides).
 ///
 /// <para>The protocol registry only carries entity ids and names — Mojang's data reports contain no bounding boxes, and the generated per-version datasets (<c>data/java/</c>) therefore default every type to the player's 0.6x1.8. This table is the physics-only fix: it is version-independent because entity dimensions are stable vanilla constants, and it deliberately does NOT flow back into the entity registry, so tracking/rendering sizes stay as reported. Types missing here fall back to the same 0.6x1.8 default.</para>
 ///
@@ -148,6 +148,11 @@ public static class EntityColliderCatalog
         ["endermite"] = new(0.4, 0.3, false, true),
         ["evoker"] = new(0.6, 1.95, false, true),
         ["fox"] = new(0.6, 0.7, false, true, babyWidth: 0.6 * 0.6, babyHeight: 0.7 * 0.6),
+
+        // Frostbite (26.4): a RangedZombie subclass, so it shares the zombie box and inherits
+        // Zombie's BABY_DIMENSIONS and aiStep push without its own overrides.
+        ["frostbite"] = new(0.6, 1.95, false, true, babyWidth: 0.49, babyHeight: 0.98),
+
         ["frog"] = new(0.5, 0.5, false, true),
         ["ghast"] = new(4.0, 4.0, false, true),
         ["giant"] = new(3.6, 12.0, false, true),

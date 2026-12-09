@@ -51,6 +51,18 @@ public sealed class EntityColliderCatalogTests
     }
 
     [Fact]
+    public void Frostbite_SharesTheZombieBox()
+    {
+        // 26.4's frostbite registers sized(0.6F, 1.95F) and inherits Zombie's 0.49x0.98 BABY_DIMENSIONS.
+        EntityColliderInfo frostbite = EntityColliderCatalog.Lookup("frostbite");
+        Assert.Equal(0.6, frostbite.Width, 6);
+        Assert.Equal(1.95, frostbite.Height, 6);
+        Assert.True(frostbite.Living);
+        Assert.False(frostbite.HardCollider);
+        Assert.Equal((0.49, 0.98), frostbite.SizeFor(baby: true, scale: 1.0));
+    }
+
+    [Fact]
     public void Player_AndArmorStand_CountAsLiving()
     {
         Assert.True(EntityColliderCatalog.Lookup("player").Living);
