@@ -237,6 +237,10 @@ public static class EntityColliderCatalog
         ["firework_rocket"] = new(0.25, 0.25, false, false),
         ["fishing_bobber"] = new(0.25, 0.25, false, false),
         ["glow_item_frame"] = new(0.5, 0.5, false, false),
+
+        // Ice ball (26.4): the frostbite's thrown projectile, sized(0.25F, 0.25F) like the other throwables.
+        ["ice_ball"] = new(0.25, 0.25, false, false),
+
         ["interaction"] = new(0.0, 0.0, false, false),
         ["item"] = new(0.25, 0.25, false, false),
         ["item_frame"] = new(0.5, 0.5, false, false),

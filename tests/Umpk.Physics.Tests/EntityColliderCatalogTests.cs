@@ -78,6 +78,12 @@ public sealed class EntityColliderCatalogTests
         Assert.False(EntityColliderCatalog.Lookup("arrow").Living);
         Assert.False(EntityColliderCatalog.Lookup("experience_orb").Living);
         Assert.False(EntityColliderCatalog.Lookup("oak_boat").Living);
+
+        // 26.4's ice_ball joins the other 0.25 throwables rather than riding the player-sized fallback.
+        EntityColliderInfo iceBall = EntityColliderCatalog.Lookup("ice_ball");
+        Assert.False(iceBall.Living);
+        Assert.Equal(0.25, iceBall.Width, 6);
+        Assert.Equal(0.25, iceBall.Height, 6);
     }
 
     [Fact]
