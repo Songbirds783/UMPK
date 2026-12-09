@@ -2,6 +2,10 @@
 
 This file records notable changes to UMPK.
 
+## 0.9.0-beta.7.5.7 - 2026-12-09
+
+- The entity collider catalog covers 26.4's ice_ball: the frostbite's thrown projectile registers sized(0.25F, 0.25F) with no behavior overrides (26.4-decompiled EntityTypes.java), so the table gains the same entry the other 0.25 throwables carry instead of the player-sized fallback. The audit that found it closed out the 26.4 entity surface: frostbite was already added in 7.5.6, the level_event packet carries raw ids and keeps no id table so 26.4's new event ids (icicle land, zombie↔frostbite conversion) need nothing, and the 26.4 freezing status effect was verified end to end against a live server (dataset registry id 40, the 1.20.5+ update_mob_effect wire form unchanged, self-effect tracking and display already generic).
+
 ## 0.9.0-beta.7.5.6 - 2026-12-09
 
 - The entity collider catalog covers 26.4's frostbite: the new ranged zombie registers sized(0.6F, 1.95F) and inherits Zombie's 0.49x0.98 BABY_DIMENSIONS and LivingEntity push without its own canBeCollidedWith or sanitizeScale overrides (26.4-decompiled EntityTypes.java / Frostbite.java / Zombie.java), so the physics table gains the same box the zombie already carries. The physics test count moves 306→307, and the count baseline is recalibrated for the tests the 7.5.5 bump commit added after its baseline was written (game 488→489, protocol 4779→4782, conformance 890→891).
